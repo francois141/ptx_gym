@@ -232,3 +232,10 @@ actually computes:
       url={https://arxiv.org/abs/2609.36800}, 
 }
 ```
+
+## License
+
+The [MIT License](LICENSE) covers original PTX Gym code. Third-party code,
+including [Triton](triton_src/LICENSE) and the
+[FRAC kernels](ptx_gym/kernels/after_gpt6_cutoff/FRAC_LICENSE), remains subject
+to its original terms.
