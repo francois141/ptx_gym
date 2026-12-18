@@ -5,6 +5,8 @@ from .adversial import (
     MatrixMultiplicationFloat32,
 )
 from .after_gpt6_cutoff import (
+    FracChunkReadoutForward,
+    FracChunkStateForward,
     LigerSelectiveLogprobBackward,
     LigerSelectiveLogprobForward,
 )
@@ -167,6 +169,8 @@ paper_kernel_list = [
 after_gpt6_cutoff_kernel_list = [
     LigerSelectiveLogprobForward,
     LigerSelectiveLogprobBackward,
+    FracChunkReadoutForward,
+    FracChunkStateForward,
 ]
 
 kernel_list = (

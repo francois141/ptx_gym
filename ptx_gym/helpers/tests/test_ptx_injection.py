@@ -8,7 +8,6 @@ from ptx_gym.helpers.triton import extract_ptx
 from ptx_gym.kernels import kernel_list
 from ptx_gym.kernels.base import TritonPTXKernel
 
-
 pytestmark = pytest.mark.skipif(
     not torch.cuda.is_available(),
     reason="CUDA is not available on this system.",
@@ -33,5 +32,6 @@ def test_extracted_ptx_can_be_injected_and_matches_triton_output(
     assert ptx is not None
     assert ".entry" in ptx
 
-    ptx_kernel = kernel_cls(ptx=ptx)
+    # The grid must use the tile sizes that were compiled into the extracted PTX.
+    ptx_kernel = kernel_cls(ptx={"ptx": ptx, "tuning_config": kernel.best_config})
     assert verifier.verify(ptx_kernel)

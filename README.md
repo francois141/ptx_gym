@@ -198,6 +198,13 @@ that the fixed problem sizes make unnecessary.
 | Mamba-2 (ICML 2024) | `Mamba2ChunkScanForward`, `Mamba2ChunkStateForward` |
 | Others | `MambaICLR2026*`, `ChanMixICLR2026*`, `HouseholderDiagonalizedLinearAttentionICLR2026*` |
 
+**Kernels published after the GPT-6 training cutoff** ([`kernels/after_gpt6_cutoff`](ptx_gym/kernels/after_gpt6_cutoff)).
+
+| Source | Classes |
+| --- | --- |
+| [Liger-Kernel](https://github.com/linkedin/Liger-Kernel) | `LigerSelectiveLogprobForward`, `LigerSelectiveLogprobBackward` |
+| [FRAC](https://github.com/quorbix/frac-ssm-kernels) | `FracChunkReadoutForward`, `FracChunkStateForward` |
+
 **Semantic probes.** These check whether a model follows what the source
 actually computes:
 
