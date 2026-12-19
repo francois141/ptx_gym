@@ -137,13 +137,16 @@ if result["passed"]:
 #    one above, so take the reference PTX and CTA size from evaluator.operator.
 evaluator = TritonPTXCandidateEvaluator(
     resolve_kernel(KERNEL_ID),
-    enable_sanitizer=True,    # compute-sanitizer memcheck/racecheck/...
+    enable_sanitizer=True,    # Compute Sanitizer on NVIDIA, rocjitsu on AMD
     enable_ncu_report=True,   # Nsight Compute profile for passing candidates
     enable_volta=False,       # symbolic equivalence proof (see below)
 )
 operator = evaluator.operator
 result = evaluator.evaluate(
-    Payload(ptx=dump_operator_ptx(operator), threads_x=operator.num_warps * 32)
+    Payload(
+        ptx=dump_operator_ptx(operator),
+        threads_x=operator.num_warps * data["system"]["warp_size"],
+    )
 )
 print(result.passed, result.speedup_vs_triton, result.message)
 print(result.to_json())
@@ -180,6 +183,7 @@ uv pip uninstall triton-rocm               # it would shadow the patched Triton
 # triton_src/requirements.txt without torch, which --no-deps skips below
 uv pip install numpy openai anthropic google-genai omegaconf orjson pytest tqdm
 MAX_JOBS=64 uv pip install --no-deps -e . -v
+export RJ_WAITCHECK=/path/to/rj_waitcheck
 python quick_start.py
 ```
 
@@ -201,9 +205,16 @@ What differs from NVIDIA:
   `.max_flat_workgroup_size`.
 - A candidate is assembled with the LLVM assembler and the LLD linker built
   into Triton, the ones Triton itself uses.
-- `compute-sanitizer`, Nsight Compute, and Volta are NVIDIA tools. The
-  sanitizer and the NCU report are skipped, and `enable_volta=True` raises an
-  error. `PTX_MEMORY_SANITIZER` and `NCU_PATH` are not needed.
+- The default `enable_sanitizer=True` runs [rj_waitcheck](https://rocm.github.io/rocm-systems/rocjitsu/waitcheck/)
+  on the linked HSACO. Set `RJ_WAITCHECK` or install the executable on PATH
+  or next to the Python interpreter. Set `ROCJITSU_RACECHECK` to the rocjitsu
+  executable to simulate one dispatch with its race plugin on gfx942 or
+  gfx950. An incomplete check or a hazard stops native execution and returns
+  a failed result with a `sanitizer_report`.
+- These checks cover memory waits and simulated register and LDS races.
+  They do not provide general memory safety or formal equivalence. Set
+  `enable_sanitizer=False` to run only the numerical checks and benchmark.
+  The NCU report is skipped and `enable_volta=True` raises an error.
 
 ## Kernel suite
 

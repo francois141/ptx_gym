@@ -1,21 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Protocol
 
 import torch
 from ptx_gym.evaluation.types import Payload, is_valid_tuning_config
 from ptx_gym.kernels import resolve_kernel
-
-
-class _CandidateOperator(Protocol):
-    """Kernel methods required for a single PTX launch."""
-
-    def get_random_input(self, **kwargs: int) -> object:
-        """Create inputs for one candidate launch."""
-
-    def forward_triton(self, inputs: object, ptx: bool = False) -> object:
-        """Launch the operator's Triton or PTX implementation."""
 
 
 def run_candidate(
@@ -23,7 +12,7 @@ def run_candidate(
     candidate: dict[str, object],
     input_kwargs: Mapping[str, int] | None = None,
 ) -> None:
-    """Launch a PTX candidate once and wait for CUDA completion.
+    """Launch a candidate once and wait for CUDA or HIP completion.
 
     This function intentionally performs no correctness checks or benchmarks. It
     provides a minimal launch target for external tools such as Compute Sanitizer.
@@ -35,11 +24,11 @@ def run_candidate(
             ``get_random_input``.
 
     Raises:
-        RuntimeError: If CUDA is unavailable.
+        RuntimeError: If no device is available.
         ValueError: If the candidate payload is invalid.
     """
     if not torch.cuda.is_available():
-        raise RuntimeError("CUDA is required to run a PTX candidate.")
+        raise RuntimeError("A CUDA or HIP device is required to run the candidate.")
 
     payload = Payload.from_input(candidate)
     launch_payload = payload.to_launch_dict()

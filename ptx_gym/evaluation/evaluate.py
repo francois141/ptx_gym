@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import subprocess
 
+from ptx_gym.evaluation.amd_sanitizer import compile_and_check_amdgcn
 from ptx_gym.evaluation.base import BaseCandidateEvaluator
 from ptx_gym.evaluation.compilation import compile_ptx
 from ptx_gym.evaluation.ncu import profile_ptx_with_ncu
@@ -30,9 +31,8 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
     Evaluates PTX candidates by compiling, checking correctness, and benchmarking.
 
     On an AMD GPU the candidate is AMDGCN assembly instead of PTX. It is
-    assembled, checked against Triton, and benchmarked the same way. Compute
-    Sanitizer, Nsight Compute, and Volta only work on NVIDIA GPUs and PTX, so
-    the sanitizer and NCU steps are skipped there and Volta is rejected.
+    assembled and checked with rocjitsu before numerical verification.
+    Nsight Compute and Volta only work on NVIDIA GPUs.
     """
 
     def __init__(
@@ -45,12 +45,11 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
         enable_volta=False,
     ):
         super().__init__(operator_cls, operator=operator)
-        if is_amd_backend():
+        self.amd = is_amd_backend()
+        if self.amd:
             if enable_volta:
                 raise ValueError("Volta verifies PTX and is not available on AMD GPUs.")
-            # compute-sanitizer and ncu are NVIDIA tools.
             enable_ncu_report = False
-            enable_sanitizer = False
         self.enable_ncu_report = enable_ncu_report
         self.enable_sanitizer = enable_sanitizer
         self.enable_volta = enable_volta
@@ -69,7 +68,13 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
 
         launch_payload = payload.to_launch_dict()
 
-        compile_result = compile_ptx(payload)
+        sanitizer_report = {}
+        if self.amd and self.enable_sanitizer:
+            compile_result, sanitizer_report = compile_and_check_amdgcn(
+                payload, self.kernel_name, self.operator.best_config
+            )
+        else:
+            compile_result = compile_ptx(payload)
         compile_output = compile_result.output.strip()
         compile_error = compile_result.error.strip()
         compiles = compile_result.compiles
@@ -84,8 +89,7 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                 compile_output=compile_output,
                 compile_error=compile_error,
             )
-        sanitizer_report = {}
-        if self.enable_sanitizer:
+        if self.enable_sanitizer and not self.amd:
             try:
                 sanitizer_report = diagnose_ptx(
                     self.kernel_name,

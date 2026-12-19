@@ -52,7 +52,7 @@ _AMDGCN_ERROR_PATTERN = re.compile(r"(?:^|:\s*)error:", re.MULTILINE)
 _AMDGCN_SOURCE_NAME = "candidate.amdgcn"
 
 
-def compile_amdgcn(payload: Payload) -> CompilationResult:
+def compile_amdgcn(payload: Payload, *, hsaco_path=None) -> CompilationResult:
     """Assemble an AMDGCN candidate for the current AMD GPU.
 
     This is the AMD counterpart of ``compile_ptx``. The candidate is assembled
@@ -92,7 +92,8 @@ def compile_amdgcn(payload: Payload) -> CompilationResult:
     with tempfile.TemporaryDirectory(prefix="triton-amdgcn-") as temp_dir:
         temp_path = Path(temp_dir)
         assembly_path = temp_path / "kernel.amdgcn"
-        hsaco_path = temp_path / "kernel.hsaco"
+        if hsaco_path is None:
+            hsaco_path = temp_path / "kernel.hsaco"
         assembly_path.write_text(payload.ptx, encoding="utf-8")
 
         command = [

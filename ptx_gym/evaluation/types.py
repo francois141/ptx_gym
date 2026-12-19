@@ -323,7 +323,8 @@ class EvaluatedCandidate:
             data.pop("compile_error", None)
 
         if self.passed:
-            data.pop("sanitizer_report", None)
+            if self.sanitizer_report.get("tool") != "rocjitsu":
+                data.pop("sanitizer_report", None)
             data.pop("volta_report", None)
             data.pop("verifier_report", None)
 
