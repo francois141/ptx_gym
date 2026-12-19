@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 import ctypes
-from pathlib import Path
 import re
 import subprocess
+from pathlib import Path
 
 import torch
-from triton.backends.nvidia.compiler import sm_arch_from_capability
 from triton.runtime import driver
+
+HIP_BACKEND = "hip"
+AMDGCN_TRIPLE = "amdgcn-amd-amdhsa"
+# Code object (ABI) version Triton's AMD backend targets; see
+# ``amd.set_abi_version(llvm_mod, 500)`` in the HIP backend.
+AMDGCN_CODE_OBJECT_VERSION = "5.0"
 
 
 _PTXAS_BIN_DIR = (
@@ -27,9 +32,7 @@ def _cuda_release_to_ptx_version(cuda_version: str) -> str:
     try:
         major, minor = map(int, cuda_version.split(".")[:2])
     except (ValueError, IndexError) as exc:
-        raise ValueError(
-            f"Invalid CUDA version format: {cuda_version!r}"
-        ) from exc
+        raise ValueError(f"Invalid CUDA version format: {cuda_version!r}") from exc
 
     ptx_mapping: dict[tuple[int, int], str] = {
         (11, 0): "7.0",
@@ -58,28 +61,62 @@ def _cuda_release_to_ptx_version(cuda_version: str) -> str:
 
     key = (major, minor)
     if key not in ptx_mapping:
-        supported = ", ".join(
-            f"{maj}.{min_}" for maj, min_ in sorted(ptx_mapping)
-        )
+        supported = ", ".join(f"{maj}.{min_}" for maj, min_ in sorted(ptx_mapping))
         raise ValueError(
-            f"Unsupported CUDA version: {cuda_version}. "
-            f"Supported versions: {supported}"
+            f"Unsupported CUDA version: {cuda_version}. Supported versions: {supported}"
         )
 
     return ptx_mapping[key]
 
 
 def is_gpu_available() -> bool:
-    """Return True if a CUDA-capable GPU is available, otherwise False."""
+    """Return True if a CUDA- or ROCm-capable GPU is available, otherwise False."""
     return torch.cuda.is_available()
+
+
+def get_gpu_backend() -> str | None:
+    """Return Triton's active backend: ``"cuda"`` (NVIDIA) or ``"hip"`` (AMD).
+
+    Returns ``None`` when Triton has no active GPU driver.
+    """
+    try:
+        return driver.active.get_current_target().backend
+    except RuntimeError:
+        return None
+
+
+def is_amd_backend() -> bool:
+    """Return whether kernels are compiled for an AMD GPU (AMDGCN, not PTX)."""
+    return get_gpu_backend() == HIP_BACKEND
+
+
+def get_warp_size() -> int:
+    """Return the threads per warp (NVIDIA: 32) or per wavefront (AMD: 32 or 64)."""
+    return int(driver.active.get_current_target().warp_size)
+
+
+def get_assembly_kind() -> str:
+    """Return the stage name of the injectable assembly: ``ptx`` or ``amdgcn``."""
+    return "amdgcn" if is_amd_backend() else "ptx"
+
+
+def get_assembly_name() -> str:
+    """Return the display name of the injectable assembly: ``PTX`` or ``AMDGCN``."""
+    return "AMDGCN" if is_amd_backend() else "PTX"
 
 
 def get_available_video_memory_bytes(device_index: int | None = None) -> int:
     """
-    Return currently available NVIDIA GPU memory in bytes.
+    Return currently available GPU memory in bytes.
 
-    The value is queried with ``nvidia-smi`` in MiB and converted to bytes.
+    On NVIDIA the value is queried with ``nvidia-smi`` in MiB and converted to
+    bytes. On AMD it comes from the HIP runtime through PyTorch.
     """
+    if torch.cuda.is_available() and is_amd_backend():
+        device = torch.cuda.current_device() if device_index is None else device_index
+        free_bytes, _ = torch.cuda.mem_get_info(device)
+        return int(free_bytes)
+
     command = [
         "nvidia-smi",
         "--query-gpu=memory.free",
@@ -95,7 +132,9 @@ def get_available_video_memory_bytes(device_index: int | None = None) -> int:
             stderr=subprocess.DEVNULL,
         )
     except (FileNotFoundError, subprocess.CalledProcessError) as exc:
-        raise RuntimeError("Unable to query available video memory with nvidia-smi.") from exc
+        raise RuntimeError(
+            "Unable to query available video memory with nvidia-smi."
+        ) from exc
 
     memory_mib = []
     for line in output.splitlines():
@@ -107,7 +146,9 @@ def get_available_video_memory_bytes(device_index: int | None = None) -> int:
             memory_mib.append(int(match.group(0)))
 
     if not memory_mib:
-        raise RuntimeError(f"Unable to parse available video memory from nvidia-smi output: {output!r}")
+        raise RuntimeError(
+            f"Unable to parse available video memory from nvidia-smi output: {output!r}"
+        )
 
     return min(memory_mib) * 1024 * 1024
 
@@ -120,7 +161,7 @@ def resolve_git_commit_hash() -> str:
             text=True,
             stderr=subprocess.DEVNULL,
         ).strip()
-    except Exception:
+    except (OSError, subprocess.CalledProcessError):
         return "unknown"
 
 
@@ -133,9 +174,7 @@ def get_ptxas_path(target: str | int | None) -> Path:
     if target is None:
         return _PTXAS_PATH
 
-    if isinstance(target, int):
-        target = f"sm_{target}"
-    elif not str(target).startswith("sm_"):
+    if not str(target).startswith("sm_"):
         target = f"sm_{target}"
 
     capability_match = re.match(r"sm_(\d+)", target)
@@ -151,17 +190,34 @@ def get_ptxas_path(target: str | int | None) -> Path:
 def get_ptx_system_config() -> tuple[str, str, int]:
     """
     Returns:
-        version: PTX ISA version, e.g. "9.0"
-        target: CUDA target architecture, e.g. "sm_89"
+        version: PTX ISA version, e.g. "9.0". On AMD, the AMDGCN code object
+            version, e.g. "5.0".
+        target: CUDA target architecture, e.g. "sm_89". On AMD, the AMDGCN
+            processor, e.g. "gfx950".
         address_size: pointer size in bits, usually 64
     """
     if not torch.cuda.is_available():
-        raise RuntimeError("CUDA is not available on this system.")
+        raise RuntimeError("No CUDA or HIP GPU is available on this system.")
+
+    address_size = ctypes.sizeof(ctypes.c_void_p) * 8
+
+    if is_amd_backend():
+        # AMDGCN has no ISA version directive. Report the code object version
+        # and the processor Triton passes to LLVM as ``-mcpu`` (e.g. gfx950).
+        return (
+            AMDGCN_CODE_OBJECT_VERSION,
+            str(driver.active.get_current_target().arch),
+            address_size,
+        )
+
+    from triton.backends.nvidia.compiler import sm_arch_from_capability
 
     # Same target string Triton's CUDA backend writes to `.target` in make_ptx.
     target = sm_arch_from_capability(driver.active.get_current_target().arch)
-    address_size = ctypes.sizeof(ctypes.c_void_p) * 8
+    return _guess_ptx_version_from_ptxas(), target, address_size
 
+
+def _guess_ptx_version_from_ptxas():
     try:
         output = subprocess.check_output(
             [str(_PTXAS_PATH), "--version"],
@@ -174,11 +230,27 @@ def get_ptx_system_config() -> tuple[str, str, int]:
 
     match = re.search(r"release\s+(\d+\.\d+)", output)
     if match is None:
-        raise RuntimeError(
-            "Unable to parse CUDA release from ptxas --version output."
-        )
+        raise RuntimeError("Unable to parse CUDA release from ptxas --version output.")
 
-    detected_cuda_version = match.group(1)
-    version = _cuda_release_to_ptx_version(detected_cuda_version)
+    return _cuda_release_to_ptx_version(match.group(1))
 
-    return version, target, address_size
+
+def get_system_config() -> dict[str, object]:
+    """Describe the target a candidate assembly must be written for.
+
+    The mapping is JSON-serializable. ``version``, ``target``, and
+    ``address_size`` match ``get_ptx_system_config``; the other keys tell
+    NVIDIA (PTX) and AMD (AMDGCN) targets apart.
+    """
+    version, target, address_size = get_ptx_system_config()
+    config: dict[str, object] = {
+        "backend": get_gpu_backend(),
+        "assembly": get_assembly_kind(),
+        "version": version,
+        "target": target,
+        "address_size": address_size,
+        "warp_size": get_warp_size(),
+    }
+    if is_amd_backend():
+        config["triple"] = AMDGCN_TRIPLE
+    return config

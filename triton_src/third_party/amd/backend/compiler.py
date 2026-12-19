@@ -33,6 +33,12 @@ class HIPOptions:
     waves_per_eu: int = 0
     num_stages: int = 2
     num_ctas: int = 1
+    # Launch-time workgroup (block) dimensions. They default to
+    # (num_warps * warp_size, 1, 1) and only need to be set when injecting
+    # hand-written AMDGCN assembly that expects a different workgroup shape.
+    num_threads_x: int | None = None
+    num_threads_y: int | None = None
+    num_threads_z: int | None = None
     extern_libs: dict = None
     debug: bool = False
     sanitize_overflow: bool = True
@@ -81,6 +87,10 @@ class HIPOptions:
         object.__setattr__(self, 'warp_size', warp_size)
         assert self.num_warps > 0 and (self.num_warps & (self.num_warps - 1)) == 0, \
             "num_warps must be a power of 2"
+        for axis_name in ("num_threads_x", "num_threads_y", "num_threads_z"):
+            axis_value = getattr(self, axis_name)
+            if axis_value is not None and axis_value <= 0:
+                raise AssertionError(f"{axis_name} must be positive")
 
         if (self.arch == 'gfx950') and (self.kpack != 1):
             warnings.warn(
@@ -145,6 +155,9 @@ class HIPBackend(BaseBackend):
             metadata.num_warps,
             metadata.num_ctas,
             metadata.shared,
+            metadata.num_threads_x or metadata.num_warps * metadata.warp_size,
+            metadata.num_threads_y or 1,
+            metadata.num_threads_z or 1,
         )
 
     def get_codegen_implementation(self, options):
@@ -447,6 +460,9 @@ class HIPBackend(BaseBackend):
         names = re.findall(r"define amdgpu_kernel void @([a-zA-Z_][a-zA-Z0-9_]*)", src)
         assert len(names) == 1
         metadata["name"] = names[0]
+        # Reject inline PTX math before LLVM aborts on its register constraints.
+        if re.search(r'\basm\s+(?:\w+\s+)*"\s*\w+\.approx\.f32\b', src):
+            raise RuntimeError("Inline PTX math is not supported on AMD GPUs")
         # llvm -> hsaco
         flags = []
         features = '-real-true16' if 'gfx11' in options.arch else ''

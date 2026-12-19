@@ -166,6 +166,45 @@ A few rules apply to every candidate:
 
 Releasing more details about this section soon!
 
+### AMD GPUs
+
+PTX Gym also runs on AMD GPUs through Triton's HIP backend. The workflow and
+the API are the same; the candidate is AMDGCN assembly instead of PTX. It was
+tested on an Instinct MI350X (`gfx950`) with ROCm 7.2.
+
+Install the ROCm build of PyTorch, and keep `uv` from replacing it:
+
+```bash
+uv pip install torch --index-url https://download.pytorch.org/whl/rocm7.2
+uv pip uninstall triton-rocm               # it would shadow the patched Triton
+# triton_src/requirements.txt without torch, which --no-deps skips below
+uv pip install numpy openai anthropic google-genai omegaconf orjson pytest tqdm
+MAX_JOBS=64 uv pip install --no-deps -e . -v
+python quick_start.py
+```
+
+What differs from NVIDIA:
+
+- `dump_kernel_ptx` returns the AMDGCN module Triton emits, and the `ptx` key
+  of a candidate carries a full AMDGCN module (`amdgcn` is accepted as an
+  alias). The candidate replaces Triton's assembly right before it is
+  assembled into an hsaco, and it runs through the same launcher.
+- `get_kernel_data(...)["system"]` reports `backend` (`hip`), `assembly`
+  (`amdgcn`), `target` (for example `gfx950`), and `warp_size`. A wavefront has
+  64 threads on this target, so a work-group has `num_warps * warp_size`
+  threads, not `num_warps * 32`.
+- AMDGCN has no entry prototype. `ptx_signature` is read from the `.args` list
+  of the `.amdgpu_metadata` block, and each argument has an offset and a size
+  in the kernarg segment. The kernel descriptor (`.amdhsa_kernel`) and the
+  metadata are part of the candidate and must match its code.
+- The runtime rejects a launch with more threads than the candidate's
+  `.max_flat_workgroup_size`.
+- A candidate is assembled with the LLVM assembler and the LLD linker built
+  into Triton, the ones Triton itself uses.
+- `compute-sanitizer`, Nsight Compute, and Volta are NVIDIA tools. The
+  sanitizer and the NCU report are skipped, and `enable_volta=True` raises an
+  error. `PTX_MEMORY_SANITIZER` and `NCU_PATH` are not needed.
+
 ## Kernel suite
 
 Each kernel is a subclass of

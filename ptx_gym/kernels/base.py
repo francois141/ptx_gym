@@ -226,8 +226,10 @@ class TritonPTXKernel(ABC):
         thread_count = (
             thread_dimensions[0] * thread_dimensions[1] * thread_dimensions[2]
         )
-        if thread_count % 32 == 0:
-            launch_kwargs.setdefault("num_warps", thread_count // 32)
+        # 32 threads per warp on NVIDIA, 32 or 64 per wavefront on AMD.
+        warp_size = triton.runtime.driver.active.get_current_target().warp_size
+        if thread_count % warp_size == 0:
+            launch_kwargs.setdefault("num_warps", thread_count // warp_size)
         else:
             launch_kwargs.setdefault("num_warps", self.num_warps)
         return launch_kwargs

@@ -10,6 +10,7 @@ from ptx_gym.evaluation.sanitizer import diagnose_ptx
 from ptx_gym.evaluation.types import EvaluatedCandidate, Payload
 from ptx_gym.evaluation.verification import OutputVerifier
 from ptx_gym.evaluation.volta import verify_ptx_with_volta, volta_binary
+from ptx_gym.helpers.environment import get_assembly_name, is_amd_backend
 from ptx_gym.helpers.triton import clear_triton_cache
 
 
@@ -27,6 +28,11 @@ def benchmark_operator(operator):
 class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
     """
     Evaluates PTX candidates by compiling, checking correctness, and benchmarking.
+
+    On an AMD GPU the candidate is AMDGCN assembly instead of PTX. It is
+    assembled, checked against Triton, and benchmarked the same way. Compute
+    Sanitizer, Nsight Compute, and Volta only work on NVIDIA GPUs and PTX, so
+    the sanitizer and NCU steps are skipped there and Volta is rejected.
     """
 
     def __init__(
@@ -39,6 +45,12 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
         enable_volta=False,
     ):
         super().__init__(operator_cls, operator=operator)
+        if is_amd_backend():
+            if enable_volta:
+                raise ValueError("Volta verifies PTX and is not available on AMD GPUs.")
+            # compute-sanitizer and ncu are NVIDIA tools.
+            enable_ncu_report = False
+            enable_sanitizer = False
         self.enable_ncu_report = enable_ncu_report
         self.enable_sanitizer = enable_sanitizer
         self.enable_volta = enable_volta
@@ -151,7 +163,7 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
             correct = verifier.verify(operator)
             verifier_report = getattr(verifier, "last_report", {})
 
-        except Exception as exc:
+        except (OSError, RuntimeError, TypeError, ValueError, AssertionError) as exc:
             return EvaluatedCandidate.failed(
                 kernel_name=self.kernel_name,
                 git_commit_hash=self.git_commit_hash,
@@ -185,7 +197,9 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
             triton_timing = metrics["triton"]
 
             if ptx_timing is None:
-                raise RuntimeError("PTX timing metrics were not produced.")
+                raise RuntimeError(
+                    f"{get_assembly_name()} timing metrics were not produced."
+                )
 
             ncu_report = {}
             if self.enable_ncu_report:
@@ -226,7 +240,7 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                 verifier_report=verifier_report,
             )
 
-        except Exception as exc:
+        except (OSError, RuntimeError, TypeError, ValueError, AssertionError) as exc:
             return EvaluatedCandidate.failed(
                 kernel_name=self.kernel_name,
                 git_commit_hash=self.git_commit_hash,

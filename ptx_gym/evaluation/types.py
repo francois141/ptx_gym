@@ -8,6 +8,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
+from ptx_gym.helpers.environment import is_amd_backend
+
 MAX_THREADS_PER_CTA = 1024
 _THREAD_DIRECTIVE_PATTERN = re.compile(
     r"^\s*\.(reqntid|maxntid)\s+(\d+)(?:\s*,\s*(\d+))?"
@@ -27,7 +29,10 @@ def is_valid_tuning_config(config: Mapping[object, object]) -> bool:
 
 @dataclass(frozen=True)
 class Payload:
-    """Compiled PTX payload and launch dimensions."""
+    """Candidate assembly and launch dimensions.
+
+    ``ptx`` is PTX on NVIDIA and AMDGCN assembly on AMD.
+    """
 
     ptx: str
     threads_x: int
@@ -56,7 +61,8 @@ class Payload:
         if thread_count > MAX_THREADS_PER_CTA:
             raise ValueError(
                 "Candidate payload launches "
-                f"{thread_count} threads per CTA; CUDA permits at most "
+                f"{thread_count} threads per CTA; "
+                f"{'HIP' if is_amd_backend() else 'CUDA'} permits at most "
                 f"{MAX_THREADS_PER_CTA}."
             )
 
@@ -91,10 +97,13 @@ class Payload:
         if isinstance(payload, cls):
             return payload
         if not isinstance(payload, dict):
-            raise ValueError("Candidate payload must be a dictionary.")
+            raise TypeError("Candidate payload must be a dictionary.")
 
+        # "ptx" holds the target assembly on every backend; "amdgcn" and "asm"
+        # are accepted as aliases for AMD candidates.
+        assembly = payload.get("ptx") or payload.get("amdgcn") or payload.get("asm")
         return cls(
-            ptx=payload.get("ptx", ""),
+            ptx=assembly or "",
             threads_x=cast(
                 int,
                 payload.get("threads_x", payload.get("num_threads_x")),

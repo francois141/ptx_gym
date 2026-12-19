@@ -3,7 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
 from ptx_gym.evaluation import compilation
 from ptx_gym.evaluation.compilation import compile_ptx
 from ptx_gym.evaluation.types import Payload
@@ -48,6 +47,7 @@ def test_get_available_video_memory_bytes(monkeypatch: pytest.MonkeyPatch) -> No
         46068 MiB
         """.strip()
 
+    monkeypatch.setattr(environment, "is_amd_backend", lambda: False)
     monkeypatch.setattr(environment.subprocess, "check_output", fake_check_output)
 
     assert get_available_video_memory_bytes() == 46068 * 1024 * 1024
@@ -78,11 +78,13 @@ def test_compile_ptx(monkeypatch: pytest.MonkeyPatch) -> None:
         command: list[str],
         capture_output: bool,
         text: bool,
+        check=False,
     ) -> Completed:
         """Record an assembler command and return a successful result."""
         calls["command"] = command
         return Completed()
 
+    monkeypatch.setattr(compilation, "is_amd_backend", lambda: False)
     monkeypatch.setattr(
         compilation, "get_ptx_system_config", lambda: ("8.7", "sm_90", 64)
     )

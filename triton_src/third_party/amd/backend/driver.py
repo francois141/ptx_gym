@@ -482,12 +482,15 @@ static inline void gpuAssert(hipError_t code, const char *file, int line)
       char err[1024] = {{0}};
       snprintf(err, 1024, "%s Code: %d, Messsage: %s", prefix, code, str );
       PyErr_SetString(PyExc_RuntimeError, err);
+      // HIP keeps the failure as the thread's last error, which PyTorch
+      // would report on its next kernel launch. Clear it.
+      (void)hipSymbolTable.hipGetLastError();
    }}
 }}
 
 #define HIP_CHECK(ans) {{ gpuAssert((ans), __FILE__, __LINE__); }}
 
-static void _launch(int gridX, int gridY, int gridZ, int num_warps, int num_ctas, int launch_cooperative_grid, int shared_memory, hipStream_t stream, hipFunction_t function, hipDeviceptr_t profile_scratch{', ' + arg_decls if len(arg_decls) > 0 else ''}) {{
+static void _launch(int gridX, int gridY, int gridZ, int num_warps, int num_ctas, int launch_cooperative_grid, int shared_memory, int num_threads_x, int num_threads_y, int num_threads_z, hipStream_t stream, hipFunction_t function, hipDeviceptr_t profile_scratch{', ' + arg_decls if len(arg_decls) > 0 else ''}) {{
   if (gridX * gridY * gridZ == 0)
     return;
   hipDeviceptr_t global_scratch = 0;
@@ -511,7 +514,7 @@ static void _launch(int gridX, int gridY, int gridZ, int num_warps, int num_ctas
 
     HIP_LAUNCH_CONFIG config = {{
         gridX * num_ctas, gridY, gridZ, // Grid size
-        {warp_size} * num_warps, 1, 1, // Block size
+        num_threads_x, num_threads_y, num_threads_z, // Block size
         shared_memory, stream,
         attributes, 2 // Number of attributes
     }};
@@ -519,11 +522,11 @@ static void _launch(int gridX, int gridY, int gridZ, int num_warps, int num_ctas
     return;
   }}
   else if (launch_cooperative_grid) {{
-    HIP_CHECK(hipSymbolTable.hipModuleLaunchCooperativeKernel(function, gridX, gridY, gridZ, {warp_size}*num_warps, 1, 1, shared_memory, stream, params, 0));
+    HIP_CHECK(hipSymbolTable.hipModuleLaunchCooperativeKernel(function, gridX, gridY, gridZ, num_threads_x, num_threads_y, num_threads_z, shared_memory, stream, params, 0));
     return;
   }}
   else {{
-    HIP_CHECK(hipSymbolTable.hipModuleLaunchKernel(function, gridX, gridY, gridZ, {warp_size}*num_warps, 1, 1, shared_memory, stream, params, 0));
+    HIP_CHECK(hipSymbolTable.hipModuleLaunchKernel(function, gridX, gridY, gridZ, num_threads_x, num_threads_y, num_threads_z, shared_memory, stream, params, 0));
   }}
 }}
 
@@ -632,9 +635,26 @@ static PyObject* launch(PyObject* self, PyObject* args) {{
   }}
 
   // extract kernel metadata
+  // The workgroup (block) dimensions default to (warp_size * num_warps, 1, 1).
+  // A 6-tuple overrides them, e.g. when launching injected AMDGCN assembly.
   int num_warps, num_ctas, shared_memory;
-  if (!PyArg_ParseTuple(kernel_metadata, \"iii\", &num_warps, &num_ctas, &shared_memory)) {{
+  int num_threads_x, num_threads_y, num_threads_z;
+  if (!PyTuple_Check(kernel_metadata)) {{
+    PyErr_SetString(PyExc_TypeError, "kernel_metadata must be a tuple");
     return NULL;
+  }}
+  if (PyTuple_GET_SIZE(kernel_metadata) == 3) {{
+    if (!PyArg_ParseTuple(kernel_metadata, \"iii\", &num_warps, &num_ctas, &shared_memory)) {{
+      return NULL;
+    }}
+    num_threads_x = {warp_size} * num_warps;
+    num_threads_y = 1;
+    num_threads_z = 1;
+  }} else {{
+    if (!PyArg_ParseTuple(kernel_metadata, \"iiiiii\", &num_warps, &num_ctas, &shared_memory,
+                          &num_threads_x, &num_threads_y, &num_threads_z)) {{
+      return NULL;
+    }}
   }}
   // extract launch metadata
   if (launch_enter_hook != Py_None){{
@@ -657,7 +677,7 @@ static PyObject* launch(PyObject* self, PyObject* args) {{
   {newline.join(tensor_desc_decls)}
   {newline.join(ptr_decls)}
   {newline.join(float_storage_decls)}
-  _launch(gridX, gridY, gridZ, num_warps, num_ctas, launch_cooperative_grid, shared_memory, (hipStream_t)_stream, (hipFunction_t)_function, (hipDeviceptr_t)profile_scratch{', ' + ', '.join(internal_args_list) if len(internal_args_list) > 0 else ''});
+  _launch(gridX, gridY, gridZ, num_warps, num_ctas, launch_cooperative_grid, shared_memory, num_threads_x, num_threads_y, num_threads_z, (hipStream_t)_stream, (hipFunction_t)_function, (hipDeviceptr_t)profile_scratch{', ' + ', '.join(internal_args_list) if len(internal_args_list) > 0 else ''});
 
   if(launch_exit_hook != Py_None){{
     PyObject* ret = PyObject_CallOneArg(launch_exit_hook, launch_metadata);

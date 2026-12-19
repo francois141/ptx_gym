@@ -321,7 +321,10 @@ def compile(src, target=None, options=None, _env_vars=None, ptx=None):
     if compilation_listener:
         timer.finished_ir_initialization()
     for ext, compile_ir in list(stages.items())[first_stage:]:
-        if ext == "cubin" and ptx is not None:
+        # Inject user-provided target assembly right before the stage that
+        # assembles it into the backend binary: PTX -> cubin on NVIDIA,
+        # AMDGCN -> hsaco on AMD.
+        if ptx is not None and ext == backend.binary_ext:
             module = ptx
         next_module = compile_ir(module, metadata)
         ir_filename = f"{file_name}.{ext}"

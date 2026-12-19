@@ -13,10 +13,12 @@ from typing import Any
 
 from ptx_gym.evaluation.evaluate import TritonPTXCandidateEvaluator
 from ptx_gym.evaluation.types import Payload
+from ptx_gym.helpers.amdgcn import parse_amdgcn_signature
 from ptx_gym.helpers.environment import (
-    get_ptx_system_config,
-    is_gpu_available as _is_gpu_available,
+    get_system_config,
+    is_amd_backend,
 )
+from ptx_gym.helpers.environment import is_gpu_available as _is_gpu_available
 from ptx_gym.helpers.kernels import extract_specification_from_operator
 from ptx_gym.helpers.ptx import parse_ptx_signature
 from ptx_gym.helpers.triton import dump_kernel_ptx as _dump_kernel_ptx
@@ -46,7 +48,10 @@ def _operator_for(kernel_id: str) -> TritonPTXKernel:
 
 
 def dump_kernel_ptx(kernel_id: str) -> str:
-    """Return the Triton-generated PTX for a kernel."""
+    """Return the Triton-generated PTX for a kernel.
+
+    On an AMD GPU this is the Triton-generated AMDGCN assembly.
+    """
     return _dump_kernel_ptx(_operator_for(kernel_id))
 
 
@@ -70,11 +75,23 @@ def get_kernel_data(kernel_id: str) -> dict[str, Any]:
 
     Bundles the kernel specification, the Triton-generated PTX signature, and
     the host PTX system configuration into a single JSON-serializable payload.
+
+    On an AMD GPU the signature is read from the AMDGCN kernel metadata. Each
+    entry then also carries the kernarg ``offset``, ``size``, and
+    ``value_kind``, and ``system`` describes the AMDGCN target.
     """
     operator = _operator_for(kernel_id)
     spec = extract_specification_from_operator(operator)
-    version, target, address_size = get_ptx_system_config()
-    ptx_signature = parse_ptx_signature(_dump_kernel_ptx(operator))
+    assembly = _dump_kernel_ptx(operator)
+    if is_amd_backend():
+        signature = [
+            parameter.to_dict() for parameter in parse_amdgcn_signature(assembly)
+        ]
+    else:
+        signature = [
+            {"name": parameter.name, "ptx_type": parameter.ptx_type}
+            for parameter in parse_ptx_signature(assembly)
+        ]
 
     return {
         "kernel_id": kernel_id,
@@ -90,15 +107,8 @@ def get_kernel_data(kernel_id: str) -> dict[str, Any]:
             for name, value in spec.constexpr_values.items()
         },
         "num_warps": spec.num_warps,
-        "ptx_signature": [
-            {"name": parameter.name, "ptx_type": parameter.ptx_type}
-            for parameter in ptx_signature
-        ],
-        "system": {
-            "version": version,
-            "target": target,
-            "address_size": address_size,
-        },
+        "ptx_signature": signature,
+        "system": get_system_config(),
     }
 
 

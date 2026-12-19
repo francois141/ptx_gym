@@ -414,8 +414,22 @@ void init_triton_amd(py::module &&m) {
           throw std::runtime_error("target lookup error: " + error);
 
         llvm::SourceMgr srcMgr;
-        srcMgr.AddNewSourceBuffer(llvm::MemoryBuffer::getMemBuffer(assembly),
-                                  llvm::SMLoc());
+        // Name the buffer so that diagnostics carry a line and column.
+        srcMgr.AddNewSourceBuffer(
+            llvm::MemoryBuffer::getMemBuffer(assembly, "<amdgcn>"),
+            llvm::SMLoc());
+
+        // Collect assembler diagnostics instead of only printing them, so
+        // that invalid assembly (e.g. injected by the user) raises an error
+        // rather than silently producing a broken object.
+        std::string diagnostics;
+        llvm::raw_string_ostream diagStream(diagnostics);
+        srcMgr.setDiagHandler(
+            [](const llvm::SMDiagnostic &diag, void *stream) {
+              diag.print(nullptr, *static_cast<llvm::raw_ostream *>(stream),
+                         /*ShowColors=*/false);
+            },
+            &diagStream);
 
         const llvm::MCTargetOptions mcOptions;
         std::unique_ptr<llvm::MCRegisterInfo> mri(
@@ -431,6 +445,12 @@ void init_triton_amd(py::module &&m) {
             target->createMCObjectFileInfo(ctx, /*PIC=*/false,
                                            /*LargeCodeModel=*/false));
         ctx.setObjectFileInfo(mofi.get());
+        ctx.setDiagnosticHandler(
+            [&diagStream](const llvm::SMDiagnostic &diag, bool,
+                          const llvm::SourceMgr &,
+                          std::vector<const llvm::MDNode *> &) {
+              diag.print(nullptr, diagStream, /*ShowColors=*/false);
+            });
 
         llvm::SmallString<128> cwd;
         if (!llvm::sys::fs::current_path(cwd))
@@ -458,7 +478,13 @@ void init_triton_amd(py::module &&m) {
           throw std::runtime_error("assembler initializtion error");
 
         parser->setTargetParser(*tap);
-        parser->Run(/*NoInitialTextSection=*/false);
+        bool failed = parser->Run(/*NoInitialTextSection=*/false);
+        diagStream.flush();
+        if (failed || ctx.hadError())
+          throw std::runtime_error("failed to assemble AMDGCN assembly:\n" +
+                                   diagnostics);
+        if (!diagnostics.empty())
+          llvm::errs() << diagnostics;
 
         return py::bytes(std::string(result.begin(), result.end()));
       },
