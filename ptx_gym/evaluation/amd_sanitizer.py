@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from functools import cache
 from itertools import islice
 from pathlib import Path
 
@@ -12,13 +13,19 @@ from ptx_gym.evaluation.compilation import compile_amdgcn
 from ptx_gym.evaluation.sanitizer import MAX_REPORTED_ERRORS
 from ptx_gym.helpers.amdgcn import parse_amdgcn_kernel_names
 
-_PROFILES = {"gfx942": "mi300x", "gfx950": "mi350x"}
+_PROFILES = {"gfx942": "gfx942_cdna3.json", "gfx950": "gfx950_mi350x.json"}
 _SUMMARY = re.compile(r"\bkernels=(\d+)/(\d+)\b.*\bdiagnostics=(\d+)\b")
 _DIAGNOSTIC_FIELDS = (
     "kernel_name",
     "message",
     "counter",
+    "emitted_count",
+    "has_required_dependency",
     "required_count",
+    "wait_section_offset_hex",
+    "wait_instruction",
+    "consumer_section_offset_hex",
+    "consumer_instruction",
     "producer_section_offset_hex",
     "producer_instruction",
     "section_offset_hex",
@@ -26,29 +33,45 @@ _DIAGNOSTIC_FIELDS = (
 )
 
 
+def _executable(variable, name):
+    configured = os.environ.get(variable)
+    path = shutil.which(configured or name)
+    if not configured and not path:
+        path = shutil.which(name, path=str(Path(sys.executable).parent))
+    if not path:
+        raise FileNotFoundError(f"Set {variable} to the {name} executable.")
+    return path
+
+
 def rocjitsu_tools():
-    configured = os.environ.get("RJ_WAITCHECK")
-    checker = shutil.which(configured or "rj_waitcheck")
-    if not configured and not checker:
-        checker = shutil.which("rj_waitcheck", path=str(Path(sys.executable).parent))
-    if not checker:
-        raise FileNotFoundError("Set RJ_WAITCHECK to the rj_waitcheck executable.")
-    race = os.environ.get("ROCJITSU_RACECHECK")
-    if race and not shutil.which(race):
-        raise FileNotFoundError("Set ROCJITSU_RACECHECK to the rocjitsu executable.")
-    return checker, race
+    return (
+        _executable("RJ_WAITCHECK", "rj_waitcheck"),
+        _executable("ROCJITSU_RACECHECK", "rocjitsu"),
+    )
+
+
+def _read_findings(path):
+    with path.open("rb") as stream:
+        return [
+            {key: item[key] for key in _DIAGNOSTIC_FIELDS if item.get(key) is not None}
+            for item in map(orjson.loads, islice(stream, MAX_REPORTED_ERRORS))
+        ]
 
 
 def _check_waits(executable, hsaco, target):
     findings = hsaco.with_suffix(".jsonl")
+    parity = hsaco.with_suffix(".parity.jsonl")
     completed = subprocess.run(
         [
             executable,
             "--target",
             target,
+            "--exhaustive",
             "--summary-only",
             "--diagnostics-jsonl",
             str(findings),
+            "--counter-parity-jsonl",
+            str(parity),
             str(hsaco),
         ],
         check=False,
@@ -70,6 +93,8 @@ def _check_waits(executable, hsaco, target):
         return report
     analyzed, discovered, count = map(int, summary.groups())
     report.update(kernels_analyzed=analyzed, error_count=count)
+    if parity.is_file():
+        report["counter_parity"] = _read_findings(parity)
     if completed.returncode not in (0, 4) or not analyzed or analyzed != discovered:
         report["error"] = "Incomplete wait analysis"
         report["details"] = (completed.stderr or completed.stdout)[-2000:]
@@ -79,28 +104,39 @@ def _check_waits(executable, hsaco, target):
         report["clean"] = True
         return report
     if findings.is_file():
-        with findings.open("rb") as stream:
-            report["diagnostics"] = [
-                {key: item[key] for key in _DIAGNOSTIC_FIELDS if key in item}
-                for item in map(orjson.loads, islice(stream, MAX_REPORTED_ERRORS))
-            ]
+        report["diagnostics"] = _read_findings(findings)
     return report
 
 
-def _check_races(executable, target, request_path, symbol):
+@cache
+def _race_config(executable, target):
     profile = _PROFILES.get(target)
     if not profile:
         raise ValueError(f"No rocjitsu race profile configured for {target}.")
+    paths = subprocess.run(
+        [executable, "paths", "--json"], capture_output=True, check=True, timeout=10
+    )
+    for directory in orjson.loads(paths.stdout)["config_search_dirs"]:
+        path = Path(directory) / profile
+        if path.is_file():
+            config = orjson.loads(path.read_bytes())
+            config["require_all_plugins"] = True
+            config["plugins"] = {"race": {"lds_waw": True}}
+            return orjson.dumps(config)
+    raise FileNotFoundError(f"Missing rocjitsu profile {profile}.")
+
+
+def _check_races(executable, target, request_path, symbol):
+    config_path = request_path.with_suffix(".rocjitsu.json")
+    config_path.write_bytes(_race_config(executable, target))
     completed = subprocess.run(
         [
             executable,
             # The daemon flushes the plugin summary after the HIP client exits.
             "--daemon",
-            "--profile",
-            profile,
+            "--config",
+            str(config_path),
             "--wait-checking=on",
-            "--plugin",
-            "race",
             "--",
             sys.executable,
             "-m",
@@ -130,6 +166,7 @@ def _check_races(executable, target, request_path, symbol):
     )
     report = {
         "tool": "rocjitsu race",
+        "lds_waw": True,
         "returncode": completed.returncode,
         "clean": clean,
         "dispatched": dispatched,
@@ -163,27 +200,32 @@ def compile_and_check_amdgcn(payload, kernel_name, tuning_config):
             if not waits["clean"]:
                 report["error"] = waits["error"]
                 return result, report
-            if race:
-                (symbol,) = parse_amdgcn_kernel_names(payload.ptx)
-                request = {
-                    "kernel_name": kernel_name,
-                    "candidate": {
-                        **payload.to_launch_dict(),
-                        "tuning_config": {
-                            key: value
-                            for key, value in tuning_config.items()
-                            if value is not None
-                        },
+            (symbol,) = parse_amdgcn_kernel_names(payload.ptx)
+            request = {
+                "kernel_name": kernel_name,
+                "candidate": {
+                    **payload.to_launch_dict(),
+                    "tuning_config": {
+                        key: value
+                        for key, value in tuning_config.items()
+                        if value is not None
                     },
-                }
-                request_path = hsaco.with_suffix(".json")
-                request_path.write_bytes(orjson.dumps(request))
-                race_report = _check_races(race, result.sm, request_path, symbol)
-                report["reports"].append(race_report)
-                if not race_report["clean"]:
-                    report["error"] = race_report["error"]
-                    return result, report
+                },
+            }
+            request_path = hsaco.with_suffix(".json")
+            request_path.write_bytes(orjson.dumps(request))
+            race_report = _check_races(race, result.sm, request_path, symbol)
+            report["reports"].append(race_report)
+            if not race_report["clean"]:
+                report["error"] = race_report["error"]
+                return result, report
             report["clean"] = True
-        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+            subprocess.SubprocessError,
+        ) as exc:
             report["error"] = f"rocjitsu check failed: {exc}"
         return result, report

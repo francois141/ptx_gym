@@ -214,9 +214,12 @@ What differs from NVIDIA:
   into Triton, the ones Triton itself uses.
 - The default `enable_sanitizer=True` runs [rj_waitcheck](https://rocm.github.io/rocm-systems/rocjitsu/waitcheck/)
   on the linked HSACO. Set `RJ_WAITCHECK` or install the executable on PATH
-  or next to the Python interpreter. Set `ROCJITSU_RACECHECK` to the rocjitsu
-  executable to simulate one dispatch with its race plugin on gfx942 or
-  gfx950. An incomplete check or a hazard stops native execution and returns
+  or next to the Python interpreter. Counter parity findings are advisory.
+  The evaluator also runs `rocjitsu` with its race plugin on gfx942 or gfx950,
+  including LDS write-after-write checks. Install the simulator, profiles and
+  plugin together. The executable is located like `rj_waitcheck`, with
+  `ROCJITSU_RACECHECK` as an override.
+  An incomplete check or a hazard stops native execution and returns
   a failed result with a `sanitizer_report`.
 - These checks cover memory waits and simulated register and LDS races.
   They do not provide general memory safety or formal equivalence. Set
