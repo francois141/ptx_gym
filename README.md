@@ -82,6 +82,13 @@ that PTX was produced. Feel free to use the environment in many creative ways!
 | --- | --- |
 | `PTX_MEMORY_SANITIZER` | Path to the `compute-sanitizer` executable. Required when the sanitizer is on, which is the default. |
 | `NCU_PATH` | Path to the `ncu` executable. Required when NCU profiling is on, which is the default. |
+| `TAIC_AMD_TIMEOUT_SECONDS` | Positive timeout in seconds for each AMD candidate. Defaults to 360 and includes startup, compilation, sanitizer checks, verification and benchmarking. |
+
+Each AMD evaluation runs in a fresh HIP process with the selected device and
+tuning configuration, even when sanitizer checks are disabled. A timeout or
+abnormal exit returns a failed candidate with the stage and diagnostic in
+`verifier_report`. The next candidate starts in a new process. This isolates
+process-local errors. A device-wide GPU reset can still affect other processes.
 
 ## Quick start
 

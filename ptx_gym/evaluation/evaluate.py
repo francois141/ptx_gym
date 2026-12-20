@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import subprocess
 
+import torch
 from ptx_gym.evaluation.amd_sanitizer import compile_and_check_amdgcn
 from ptx_gym.evaluation.base import BaseCandidateEvaluator
 from ptx_gym.evaluation.compilation import compile_ptx
@@ -49,6 +50,7 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
         if self.amd:
             if enable_volta:
                 raise ValueError("Volta verifies PTX and is not available on AMD GPUs.")
+            self.device = torch.cuda.current_device()
             enable_ncu_report = False
         self.enable_ncu_report = enable_ncu_report
         self.enable_sanitizer = enable_sanitizer
@@ -61,13 +63,21 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
         self,
         payload: Payload,
     ) -> EvaluatedCandidate:
-        clear_triton_cache()
-
         if not isinstance(payload, Payload):
             raise TypeError("payload must be a Payload instance.")
 
+        if self.amd:
+            from ptx_gym.evaluation.amd_worker import evaluate_isolated
+
+            return evaluate_isolated(self, payload)
+        return self._evaluate_local(payload)
+
+    def _evaluate_local(self, payload, *, report_stage=None):
+        clear_triton_cache()
         launch_payload = payload.to_launch_dict()
 
+        if report_stage:
+            report_stage("compilation and sanitizer checks")
         sanitizer_report = {}
         if self.amd and self.enable_sanitizer:
             compile_result, sanitizer_report = compile_and_check_amdgcn(
@@ -159,6 +169,8 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                     volta_report=volta_report,
                 )
 
+        if report_stage:
+            report_stage("verification")
         try:
             self.operator.set_ptx(launch_payload)
             operator = self.operator
@@ -173,7 +185,7 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                 git_commit_hash=self.git_commit_hash,
                 compiles=True,
                 correct=False,
-                message=f"Correctness check crashed: {type(exc).__name__}: {exc}",
+                message=self._failure_message("Correctness check crashed", exc),
                 compile_output=compile_output,
                 compile_error=compile_error,
                 sanitizer_report=sanitizer_report,
@@ -195,6 +207,8 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                 verifier_report=verifier_report,
             )
 
+        if report_stage:
+            report_stage("benchmark")
         try:
             metrics = benchmark_operator(operator)
             ptx_timing = metrics["ptx"]
@@ -250,7 +264,7 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                 git_commit_hash=self.git_commit_hash,
                 compiles=True,
                 correct=False,
-                message=f"Benchmark failed: {type(exc).__name__}: {exc}",
+                message=self._failure_message("Benchmark failed", exc),
                 compile_output=compile_output,
                 compile_error=compile_error,
                 timing_error=str(exc),
@@ -258,3 +272,11 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                 volta_report=volta_report,
                 verifier_report=verifier_report,
             )
+
+    def _failure_message(self, message, exc):
+        if self.amd and isinstance(exc, getattr(torch, "AcceleratorError", ())):
+            return (
+                f"{message} on AMD/HIP. Check memory bounds, register usage "
+                f"and synchronization. {exc}"
+            )
+        return f"{message}: {type(exc).__name__}: {exc}"

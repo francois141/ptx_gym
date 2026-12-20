@@ -82,12 +82,14 @@ def get_gpu_backend() -> str | None:
     try:
         return driver.active.get_current_target().backend
     except RuntimeError:
+        if torch.version.hip is not None and torch.cuda.is_available():
+            raise
         return None
 
 
 def is_amd_backend() -> bool:
     """Return whether kernels are compiled for an AMD GPU (AMDGCN, not PTX)."""
-    return get_gpu_backend() == HIP_BACKEND
+    return torch.version.hip is not None or get_gpu_backend() == HIP_BACKEND
 
 
 def get_warp_size() -> int:
@@ -112,7 +114,7 @@ def get_available_video_memory_bytes(device_index: int | None = None) -> int:
     On NVIDIA the value is queried with ``nvidia-smi`` in MiB and converted to
     bytes. On AMD it comes from the HIP runtime through PyTorch.
     """
-    if torch.cuda.is_available() and is_amd_backend():
+    if is_amd_backend():
         device = torch.cuda.current_device() if device_index is None else device_index
         free_bytes, _ = torch.cuda.mem_get_info(device)
         return int(free_bytes)
@@ -201,19 +203,23 @@ def get_ptx_system_config() -> tuple[str, str, int]:
 
     address_size = ctypes.sizeof(ctypes.c_void_p) * 8
 
-    if is_amd_backend():
+    gpu = driver.active.get_current_target()
+    if gpu.backend == HIP_BACKEND:
         # AMDGCN has no ISA version directive. Report the code object version
         # and the processor Triton passes to LLVM as ``-mcpu`` (e.g. gfx950).
         return (
             AMDGCN_CODE_OBJECT_VERSION,
-            str(driver.active.get_current_target().arch),
+            str(gpu.arch),
             address_size,
         )
+
+    if gpu.backend != "cuda" or torch.version.hip is not None:
+        raise RuntimeError(f"Unexpected GPU backend {gpu.backend!r}.")
 
     from triton.backends.nvidia.compiler import sm_arch_from_capability
 
     # Same target string Triton's CUDA backend writes to `.target` in make_ptx.
-    target = sm_arch_from_capability(driver.active.get_current_target().arch)
+    target = sm_arch_from_capability(gpu.arch)
     return _guess_ptx_version_from_ptxas(), target, address_size
 
 
