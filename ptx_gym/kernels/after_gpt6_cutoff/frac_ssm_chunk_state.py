@@ -16,12 +16,17 @@ class FracChunkStateForward(TritonPTXKernel):
     batch_size, sequence_length = 16, 8192
     chunk_size, head_dim, num_modes = 128, 128, 16
     verification_tolerance = 1e-2
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {}
+    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
+        "block_size_r": (32, 64, 128, 256),
+        "block_size_k": (16, 32, 64, 256),
+        "num_warps": (2, 4, 8),
+        "num_stages": (2, 3, 4),
+    }
 
     def __init__(self, *, ptx=None):
         self.block_size_r, self.block_size_k = 64, 32
         self.num_warps, self.num_stages = 4, 3
-        self.init_compiled_kernels(ptx=ptx, autotune=False)
+        self.init_compiled_kernels(ptx=ptx)
 
     @staticmethod
     def kernel(
