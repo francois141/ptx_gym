@@ -1,5 +1,7 @@
 """An aggressively overqualified integer vector kernel."""
 
+from types import MappingProxyType
+
 import torch
 import triton
 import triton.language as tl
@@ -7,7 +9,8 @@ from ptx_gym.kernels.base import TritonPTXKernel
 
 
 class RandomKernel3(TritonPTXKernel):
-    tuning_options = {}
+    # The reductions and lane indices depend on the original block size.
+    tuning_options = MappingProxyType({"num_warps": (1, 2, 4, 8)})
     """Mix vectors according to the rulings of an imaginary space court."""
 
     def __init__(self, *, ptx=None):
@@ -15,7 +18,7 @@ class RandomKernel3(TritonPTXKernel):
         self.batch_size = 256
         self.block_size = 256
         self.num_warps = 8
-        self.init_compiled_kernels(ptx=ptx, autotune=False)
+        self.init_compiled_kernels(ptx=ptx)
 
     @staticmethod
     def kernel(
