@@ -16,7 +16,9 @@ from ptx_gym.kernels.base import TritonPTXKernel
 class HouseholderDiagonalizedLinearAttentionICLR2026Forward(TritonPTXKernel):
     """Compute HDLA's chunk output from transformed queries and chunk state."""
 
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {}
+    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
+        "num_warps": (1, 2, 4, 8),
+    }
 
     def __init__(self, *, ptx=None):
         self.batch_size = 2
@@ -30,7 +32,7 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Forward(TritonPTXKernel):
         self.block_v = 32
         self.num_warps = 4
         self.num_stages = 3
-        self.init_compiled_kernels(ptx=ptx, autotune=False)
+        self.init_compiled_kernels(ptx=ptx)
 
     @staticmethod
     def kernel(
@@ -424,7 +426,9 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Forward(TritonPTXKernel):
 class HouseholderDiagonalizedLinearAttentionICLR2026Backward(TritonPTXKernel):
     """Compute HDLA's local A and low-rank-value backward gradients."""
 
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {}
+    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
+        "num_warps": (1, 2, 4, 8),
+    }
 
     def __init__(self, *, ptx=None):
         self.batch_size = 2
@@ -437,7 +441,7 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Backward(TritonPTXKernel):
         self.scale = 0.125
         self.num_warps = 4
         self.num_stages = 3
-        self.init_compiled_kernels(ptx=ptx, autotune=False)
+        self.init_compiled_kernels(ptx=ptx)
 
     @staticmethod
     def kernel(
