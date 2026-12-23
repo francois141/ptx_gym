@@ -324,17 +324,18 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Forward(TritonPTXKernel):
         block_c = min(16, self.chunk_size)
         num_chunks = triton.cdiv(sequence_length, self.chunk_size)
         num_c_blocks = triton.cdiv(self.chunk_size, block_c)
-        a_qk = torch.empty(
+        # The kernel only writes blocks strictly below the block diagonal.
+        a_qk = torch.zeros(
             (batch_size, sequence_length, num_heads, self.chunk_size),
             device=q.device,
             dtype=q.dtype,
         )
-        a_qb = torch.empty(
+        a_qb = torch.zeros(
             (batch_size, sequence_length, num_heads, self.chunk_size * self.rank),
             device=q.device,
             dtype=q.dtype,
         )
-        a_ab = torch.empty(
+        a_ab = torch.zeros(
             (
                 batch_size,
                 sequence_length * self.rank,
@@ -344,7 +345,7 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Forward(TritonPTXKernel):
             device=q.device,
             dtype=torch.float32,
         )
-        a_ak = torch.empty(
+        a_ak = torch.zeros(
             (batch_size, sequence_length * self.rank, num_heads, self.chunk_size),
             device=q.device,
             dtype=torch.float32,
@@ -783,12 +784,13 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Backward(TritonPTXKernel):
         batch_size, sequence_length, num_heads, key_dim = q.shape
         block_c = min(16, self.chunk_size)
         block_k = triton.next_power_of_2(key_dim)
-        d_q = torch.empty_like(q)
-        d_k = torch.empty_like(k)
-        d_a = torch.empty_like(a)
-        d_b = torch.empty_like(b)
-        d_gk = torch.empty_like(gi, dtype=torch.float32)
-        d_gk_offset = torch.empty_like(gi, dtype=torch.float32)
+        # Only the first sub-block of each chunk is written by this kernel.
+        d_q = torch.zeros_like(q)
+        d_k = torch.zeros_like(k)
+        d_a = torch.zeros_like(a)
+        d_b = torch.zeros_like(b)
+        d_gk = torch.zeros_like(gi, dtype=torch.float32)
+        d_gk_offset = torch.zeros_like(gi, dtype=torch.float32)
         launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
         launch_kwargs = (
             self.ptx_launch_kwargs()
