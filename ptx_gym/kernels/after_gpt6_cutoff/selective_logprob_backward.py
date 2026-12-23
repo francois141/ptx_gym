@@ -18,7 +18,10 @@ LOG2_E = tl.constexpr(1.4426950408889634)
 class LigerSelectiveLogprobBackward(TritonPTXKernel):
     """Overwrite logits in place with the gradient of the selected logprobs."""
 
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {}
+    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
+        "block_n": (1024, 2048, 4096, 8192, 16384),
+        "num_warps": (2, 4, 8, 16) if torch.version.hip else (2, 4, 8, 16, 32),
+    }
     verification_tolerance = 2e-2
 
     def __init__(self, *, ptx=None):
@@ -27,8 +30,8 @@ class LigerSelectiveLogprobBackward(TritonPTXKernel):
         self.temperature = 0.8
         self.ignore_index = -100
         self.block_n = 4096
-        self.num_warps = 32
-        self.init_compiled_kernels(ptx=ptx, autotune=False)
+        self.num_warps = self.tuning_options["num_warps"][-1]
+        self.init_compiled_kernels(ptx=ptx)
 
     @staticmethod
     def kernel(
