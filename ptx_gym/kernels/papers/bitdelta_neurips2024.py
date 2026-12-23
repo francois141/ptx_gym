@@ -17,9 +17,9 @@ class BitDeltaNeurIPS2024Matmul(TritonPTXKernel):
     """Multiply fp16 activations by int32-packed binary weights."""
 
     tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
-        "block_size_m": (16, 32, 64, 128),
+        "block_size_m": (16, 32, 64, 128, 256),
         "block_size_n": (64, 128, 256),
-        "block_size_k": (32, 64, 128),
+        "block_size_k": (32, 64, 128, 256),
         "num_warps": (4, 8),
         "num_stages": (2, 3, 4),
     }
