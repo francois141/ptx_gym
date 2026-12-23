@@ -4,11 +4,7 @@ import torch
 from ptx_gym.evaluation.base import BaseVerifier
 from ptx_gym.helpers.environment import get_available_video_memory_bytes
 from ptx_gym.helpers.kernels import has_ptx_code
-from ptx_gym.helpers.serialization import (
-    dump_nested,
-    tensor_bytes,
-    tensor_summary,
-)
+from ptx_gym.helpers.serialization import dump_nested, tensor_bytes
 
 
 class OutputVerifier(BaseVerifier):
@@ -60,7 +56,7 @@ class OutputVerifier(BaseVerifier):
         ):
             raise ValueError(
                 f"generated {input_bytes} bytes of tensor inputs, "
-                f"above verification memory budget {self._max_verification_bytes} bytes "
+                f"above verification budget of {self._max_verification_bytes} bytes "
                 f"({self.max_video_memory_fraction:.0%} of available video memory)"
             )
 
@@ -72,9 +68,7 @@ class OutputVerifier(BaseVerifier):
         if isinstance(inputs, list):
             return [self._clone_inputs(value) for value in inputs]
         if isinstance(inputs, dict):
-            return {
-                key: self._clone_inputs(value) for key, value in inputs.items()
-            }
+            return {key: self._clone_inputs(value) for key, value in inputs.items()}
         return inputs
 
     def _same(self, actual, expected):
@@ -113,90 +107,101 @@ class OutputVerifier(BaseVerifier):
 
         return ~ok
 
-    def _bad_indices(self, actual, expected, limit=None):
-        bad = self._bad_mask(actual, expected).nonzero(as_tuple=False)
-        if limit is None:
-            return bad
-        return bad[:limit]
-
-    def _error_stats(self, actual, expected, mask=None):
-        expected = expected.to(actual.dtype)
-        actual64 = actual.detach().to(torch.float64)
-        expected64 = expected.detach().to(torch.float64)
-        abs_error = torch.abs(actual64 - expected64)
-        rel_denom = torch.clamp(
-            torch.abs(expected64),
-            min=torch.finfo(torch.float64).eps,
+    @staticmethod
+    def _error_stats(actual, expected, bad_mask, num_wrong):
+        reference = expected.detach().to(actual.dtype).double()
+        abs_error = (actual.detach().double() - reference).abs_()
+        rel_error = abs_error / reference.abs().clamp_min_(
+            torch.finfo(torch.float64).eps
         )
-        rel_error = abs_error / rel_denom
 
-        if mask is not None:
-            abs_error = abs_error[mask]
-            rel_error = rel_error[mask]
-        if abs_error.numel() == 0:
+        def summarize(count):
             return {
-                "max_abs_error": 0.0,
-                "mean_abs_error": 0.0,
-                "max_relative_error": 0.0,
-                "mean_relative_error": 0.0,
+                "max_abs_error": abs_error.max().item(),
+                "mean_abs_error": abs_error.sum().item() / count,
+                "max_relative_error": rel_error.max().item(),
+                "mean_relative_error": rel_error.sum().item() / count,
             }
 
+        all_values = summarize(actual.numel())
+        if num_wrong == actual.numel():
+            return {"all_values": all_values, "wrong_values": all_values}
+
+        # Reuse the error buffers instead of gathering two more large tensors.
+        correct = ~bad_mask
+        abs_error.masked_fill_(correct, 0)
+        rel_error.masked_fill_(correct, 0)
+        return {"all_values": all_values, "wrong_values": summarize(num_wrong)}
+
+    def _comparison_details(self, actual, expected, actual_name, expected_name):
+        if isinstance(actual, (list, tuple)) and isinstance(expected, (list, tuple)):
+            if len(actual) != len(expected):
+                return {"error": {"type": "length_mismatch"}}
+            return {
+                "outputs": [
+                    self._comparison_details(a, e, actual_name, expected_name)
+                    for a, e in zip(actual, expected)
+                ]
+            }
+        if isinstance(actual, dict) and isinstance(expected, dict):
+            if actual.keys() != expected.keys():
+                return {"error": {"type": "key_mismatch"}}
+            return {
+                "outputs": {
+                    key: self._comparison_details(
+                        actual[key], expected[key], actual_name, expected_name
+                    )
+                    for key in actual
+                }
+            }
+        if not isinstance(actual, torch.Tensor) or not isinstance(
+            expected, torch.Tensor
+        ):
+            return {"status": "passed" if self._same(actual, expected) else "failed"}
+        if actual.shape != expected.shape:
+            return {
+                "error": {
+                    "type": "shape_mismatch",
+                    f"{actual_name}_shape": tuple(actual.shape),
+                    f"{expected_name}_shape": tuple(expected.shape),
+                }
+            }
+
+        bad_mask = self._bad_mask(actual, expected)
+        num_wrong = bad_mask.sum().item()
+        if not num_wrong:
+            return {"status": "passed", "num_wrong": 0}
+
+        # Bound the index buffer even when every element differs.
+        limit = num_wrong if self.max_print is None else min(num_wrong, self.max_print)
+        bad = torch.nonzero_static(bad_mask, size=limit)
+        indices = tuple(bad.unbind(1))
+        positions = bad.tolist()
+        actual_values = actual[indices].reshape(-1).tolist()
+        expected_values = expected[indices].reshape(-1).tolist()
         return {
-            "max_abs_error": abs_error.max().detach().cpu().item(),
-            "mean_abs_error": abs_error.mean().detach().cpu().item(),
-            "max_relative_error": rel_error.max().detach().cpu().item(),
-            "mean_relative_error": rel_error.mean().detach().cpu().item(),
+            "status": "failed",
+            "num_wrong": num_wrong,
+            "wrong_indices": positions,
+            "error_stats": self._error_stats(actual, expected, bad_mask, num_wrong),
+            "wrong_values": [
+                {"index": index, actual_name: value, expected_name: target}
+                for index, value, target in zip(
+                    positions, actual_values, expected_values
+                )
+            ],
         }
 
-    def _failure_report(
-        self,
-        iteration,
-        triton_out,
-        expected_out,
-        expected_name="ptx",
-    ):
-        report = {
+    def _failure_report(self, iteration, actual, expected, expected_name):
+        actual_name = "candidate" if expected_name == "triton" else "triton"
+        return {
             "status": "failed",
             "seed": self.seed,
             "iteration": iteration,
+            f"{actual_name}_output": dump_nested(actual),
+            f"{expected_name}_output": dump_nested(expected),
+            **self._comparison_details(actual, expected, actual_name, expected_name),
         }
-
-        if not isinstance(expected_out, torch.Tensor) or not isinstance(
-            triton_out, torch.Tensor
-        ):
-            report[f"{expected_name}_output"] = dump_nested(expected_out)
-            report["triton_output"] = dump_nested(triton_out)
-            return report
-
-        report[f"{expected_name}_output"] = tensor_summary(expected_out)
-        report["triton_output"] = tensor_summary(triton_out)
-
-        if expected_out.shape != triton_out.shape:
-            report["error"] = {
-                "type": "shape_mismatch",
-                f"{expected_name}_shape": tuple(expected_out.shape),
-                "triton_shape": tuple(triton_out.shape),
-            }
-            return report
-
-        bad_mask = self._bad_mask(expected_out, triton_out)
-        bad = self._bad_indices(expected_out, triton_out, limit=self.max_print)
-        report["wrong_indices"] = bad.cpu()
-        report["num_wrong"] = int(bad_mask.sum().detach().cpu().item())
-        report["error_stats"] = {
-            "all_values": self._error_stats(triton_out, expected_out),
-            "wrong_values": self._error_stats(triton_out, expected_out, bad_mask),
-        }
-        report["wrong_values"] = [
-            {
-                "index": tuple(idx.tolist()),
-                expected_name: expected_out[tuple(idx)].detach().cpu().item(),
-                "triton": triton_out[tuple(idx)].detach().cpu().item(),
-            }
-            for idx in bad
-        ]
-
-        return report
 
     def verify(self, op) -> bool:
         assert has_ptx_code(getattr(op, "ptx", None))
