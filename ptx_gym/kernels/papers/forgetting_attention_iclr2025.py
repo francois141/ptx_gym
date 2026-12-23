@@ -37,7 +37,7 @@ class ForgettingAttentionICLR2025Forward(TritonPTXKernel):
 
     @staticmethod
     def kernel(
-        q_ptr, k_ptr, v_ptr, log_lambda_ptr, seq_start_ptr, start_index_ptr,
+        q_ptr, k_ptr, v_ptr, log_lambda_ptr,
         sm_scale: tl.constexpr, l_ptr, o_ptr,
         stride_qz: tl.constexpr, stride_qh: tl.constexpr,
         stride_qm: tl.constexpr, stride_qk: tl.constexpr,
@@ -48,17 +48,13 @@ class ForgettingAttentionICLR2025Forward(TritonPTXKernel):
         stride_log_lambda_z: tl.constexpr,
         stride_log_lambda_h: tl.constexpr,
         stride_log_lambda_n: tl.constexpr,
-        stride_start_index_z: tl.constexpr,
-        stride_start_index_h: tl.constexpr,
-        stride_start_index_mb: tl.constexpr,
         stride_oz: tl.constexpr, stride_oh: tl.constexpr,
         stride_om: tl.constexpr, stride_ok: tl.constexpr,
         Z: tl.constexpr, H: tl.constexpr, M: tl.constexpr,
         N: tl.constexpr, P_SEQ: tl.constexpr,
         num_groups: tl.constexpr,
         BLOCK_M: tl.constexpr, BLOCK_DMODEL: tl.constexpr, BLOCK_N: tl.constexpr,
-        IS_CAUSAL: tl.constexpr, LARGER_M: tl.constexpr, HAS_SEQ_START: tl.constexpr,
-        IS_ADAPTIVE: tl.constexpr,
+        IS_CAUSAL: tl.constexpr, LARGER_M: tl.constexpr,
         DIVISIBLE_M: tl.constexpr, DIVISIBLE_N: tl.constexpr,
     ):
         tl.static_assert(
@@ -142,27 +138,11 @@ class ForgettingAttentionICLR2025Forward(TritonPTXKernel):
 
         offs_n_init = offs_n_base
 
-        if HAS_SEQ_START:
-            seq_start_ptr += off_z
-            seq_start = tl.load(seq_start_ptr)
-            lo = tl.minimum(seq_start, hi)
-        else:
-            lo = 0
-            seq_start = 0
-
-        if IS_ADAPTIVE:
-            # No need to multiple start_m by BLOCK_M here
-            start_index_ptr += off_z * stride_start_index_z + off_h * stride_start_index_h + start_m * stride_start_index_mb
-            start_index = tl.load(start_index_ptr)
-            lo = tl.maximum(start_index, lo)
-        lo = (lo // BLOCK_N) * BLOCK_N
-        offs_n_init += lo
-
         # loop over k, v and update accumulators
         k_tile_ptr = k_ptr + (offs_k[:, None] * stride_kk + offs_n_init[None, :] * stride_kn) # (BLOCK_DMODEL, BLOCK_N)
         v_tile_ptr = v_ptr + (offs_n_init[:, None] * stride_vn + offs_k[None, :] * stride_vk) # (BLOCK_N, BLOCK_DMODEL)
         log_lambda_in_ptr = log_lambda_ptr + (offs_n_init * stride_log_lambda_n) # (BLOCK_N, BLOCK_DMODEL)
-        for start_n in range(lo, hi, BLOCK_N):
+        for start_n in range(0, hi, BLOCK_N):
             start_n = tl.multiple_of(start_n, BLOCK_N)
             offs_n = start_n + offs_n_base
 
@@ -192,8 +172,6 @@ class ForgettingAttentionICLR2025Forward(TritonPTXKernel):
             if IS_CAUSAL:
                 causal_mask = (P_SEQ + offs_m[:, None]) >= offs_n[None, :]
                 s = tl.where(causal_mask, s, float("-inf"))
-            if HAS_SEQ_START:
-                s = tl.where(offs_n[None, :] >= seq_start, s, float("-inf"))
 
             # -- compute scaling constant ---
             m_i_new = tl.maximum(m_i, tl.max(s, 1))
@@ -219,8 +197,8 @@ class ForgettingAttentionICLR2025Forward(TritonPTXKernel):
             log_lambda_in_ptr += BLOCK_N * stride_log_lambda_n
 
         # write back l & o
-        if IS_CAUSAL and (LARGER_M or HAS_SEQ_START):
-            is_empty_line = (offs_m + P_SEQ) < seq_start
+        if IS_CAUSAL and LARGER_M:
+            is_empty_line = (offs_m + P_SEQ) < 0
             acc = tl.where(is_empty_line[:, None], 0.0, acc * (1.0 / l_i[:, None]))
             l = tl.where(is_empty_line, float("-inf"), m_i * loge2 + tl.log(l_i))
         else:
@@ -275,8 +253,6 @@ class ForgettingAttentionICLR2025Forward(TritonPTXKernel):
             k,
             v,
             log_lambda,
-            None,
-            None,
             self.sm_scale,
             l,
             output,
@@ -295,9 +271,6 @@ class ForgettingAttentionICLR2025Forward(TritonPTXKernel):
             log_lambda.stride(0),
             log_lambda.stride(1),
             log_lambda.stride(2),
-            0,
-            0,
-            0,
             output.stride(0),
             output.stride(1),
             output.stride(2),
@@ -313,8 +286,6 @@ class ForgettingAttentionICLR2025Forward(TritonPTXKernel):
             BLOCK_N=self.block_n,
             IS_CAUSAL=False,
             LARGER_M=False,
-            HAS_SEQ_START=False,
-            IS_ADAPTIVE=False,
             DIVISIBLE_M=q.shape[2] % self.block_m == 0,
             DIVISIBLE_N=k.shape[2] % self.block_n == 0,
             **kwargs,
@@ -362,7 +333,7 @@ class ForgettingAttentionICLR2025Backward(TritonPTXKernel):
 
     @staticmethod
     def kernel(
-        q_ptr, k_ptr, v_ptr, log_lambda_ptr, seq_start_ptr, end_index_ptr,
+        q_ptr, k_ptr, v_ptr, log_lambda_ptr,
         sm_scale: tl.constexpr, do_ptr, dk_ptr, dv_ptr, dlog_lambda_ptr, l_ptr,
         delta_ptr,
         stride_qz: tl.constexpr, stride_qh: tl.constexpr,
@@ -374,9 +345,6 @@ class ForgettingAttentionICLR2025Backward(TritonPTXKernel):
         stride_log_lambda_z: tl.constexpr,
         stride_log_lambda_h: tl.constexpr,
         stride_log_lambda_n: tl.constexpr,
-        stride_start_index_z: tl.constexpr,
-        stride_start_index_h: tl.constexpr,
-        stride_start_index_nb: tl.constexpr,
         stride_doz: tl.constexpr, stride_doh: tl.constexpr,
         stride_dom: tl.constexpr, stride_dok: tl.constexpr,
         stride_dkz: tl.constexpr, stride_dkh: tl.constexpr,
@@ -391,8 +359,7 @@ class ForgettingAttentionICLR2025Backward(TritonPTXKernel):
         num_groups: tl.constexpr,
         BLOCK_M: tl.constexpr, BLOCK_DMODEL: tl.constexpr, BLOCK_N: tl.constexpr,
         CAUSAL: tl.constexpr,
-        DIVISIBLE_M: tl.constexpr, DIVISIBLE_N: tl.constexpr, HAS_SEQ_START: tl.constexpr,
-        IS_ADAPTIVE: tl.constexpr
+        DIVISIBLE_M: tl.constexpr, DIVISIBLE_N: tl.constexpr,
     ):
         tl.static_assert(
             DIVISIBLE_M and DIVISIBLE_N,
@@ -457,27 +424,13 @@ class ForgettingAttentionICLR2025Backward(TritonPTXKernel):
             k = tl.load(k_tile_ptr, mask=mask_n[:, None])
             log_lambda_in = tl.load(log_lambda_in_ptr, mask=mask_n)
 
-        # If the N block doesn't contain seq_start, no need to loop
-        hi = M
-        if IS_ADAPTIVE:
-            end_index_ptr += off_z * stride_start_index_z + off_h * stride_start_index_h + start_n * stride_start_index_nb
-            hi = tl.minimum(tl.load(end_index_ptr), M)
-        else:
-            hi = M
-
-        # Ignore this column if seq_start larger than the this column
-        if HAS_SEQ_START:
-            seq_start_ptr += off_z
-            seq_start = tl.load(seq_start_ptr)
-            hi = tl.where(start_n * BLOCK_N + BLOCK_N >= seq_start - 1, hi, lo)
-
         # initialize dk amd dv
         dk = tl.zeros([BLOCK_N, BLOCK_DMODEL], dtype=tl.float32)
         dv = tl.zeros([BLOCK_N, BLOCK_DMODEL], dtype=tl.float32)
         dlog_lambda_in = tl.zeros([BLOCK_N], dtype=tl.float32)
 
         # loop over a col
-        for start_m in range(lo, hi, BLOCK_M):
+        for start_m in range(lo, M, BLOCK_M):
             start_m = tl.multiple_of(start_m, BLOCK_M)
             offs_m = start_m + offs_m_base
             causal_mask = (P_SEQ + offs_m[None, :]) >= (offs_n[:, None]) # (BLOCK_M, BLOCK_N)
@@ -550,12 +503,6 @@ class ForgettingAttentionICLR2025Backward(TritonPTXKernel):
             do_tile_ptr += BLOCK_M * stride_dom
 
         dk *= sm_scale
-        if HAS_SEQ_START:
-            # Mask out 
-            seq_mask = (offs_n >= seq_start)
-            dk = tl.where(seq_mask[:, None], dk, 0.0)
-            dv = tl.where(seq_mask[:, None], dv, 0.0)
-            dlog_lambda_in = tl.where(seq_mask, dlog_lambda_in, 0.0)
         if DIVISIBLE_N:
             tl.store(dk_tile_ptr, dk.to(input_dtype)) # (BLOCK_N, BLOCK_DMODEL)
             tl.store(dv_tile_ptr, dv.to(input_dtype)) # (BLOCK_N, BLOCK_DMODEL,)
@@ -610,8 +557,6 @@ class ForgettingAttentionICLR2025Backward(TritonPTXKernel):
             k,
             v,
             log_lambda,
-            None,
-            None,
             self.sm_scale,
             output_gradient,
             key_gradient,
@@ -634,9 +579,6 @@ class ForgettingAttentionICLR2025Backward(TritonPTXKernel):
             log_lambda.stride(0),
             log_lambda.stride(1),
             log_lambda.stride(2),
-            0,
-            0,
-            0,
             output_gradient.stride(0),
             output_gradient.stride(1),
             output_gradient.stride(2),
@@ -664,8 +606,6 @@ class ForgettingAttentionICLR2025Backward(TritonPTXKernel):
             CAUSAL=False,
             DIVISIBLE_M=q.shape[2] % self.block_m == 0,
             DIVISIBLE_N=k.shape[2] % self.block_n == 0,
-            HAS_SEQ_START=False,
-            IS_ADAPTIVE=False,
             **kwargs,
         )
         return (key_gradient, value_gradient, log_lambda_gradient), compiled
