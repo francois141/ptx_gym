@@ -18,9 +18,9 @@ class Mamba2ChunkStateForward(TritonPTXKernel):
     """Compute Mamba-2 SSM states independently for every sequence chunk."""
 
     tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
-        "block_size_m": (32, 64),
-        "block_size_n": (32, 64, 128),
-        "block_size_k": (32, 64),
+        "block_size_m": (32, 64, 128, 256),
+        "block_size_n": (32, 64, 128, 256),
+        "block_size_k": (32, 64, 128, 256),
         "num_warps": (2, 4, 8),
         "num_stages": (3, 4, 5),
     }
