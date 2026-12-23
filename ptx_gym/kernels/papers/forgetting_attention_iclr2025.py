@@ -17,8 +17,8 @@ class ForgettingAttentionICLR2025Forward(TritonPTXKernel):
     """Compute causal softmax attention with cumulative forgetting gates."""
 
     tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
-        "block_m": (16, 32, 64, 128),
-        "block_n": (16, 32, 64, 128),
+        "block_m": (16, 32, 64, 128, 256),
+        "block_n": (16, 32, 64, 128, 256),
         "num_warps": (4, 8, 16),
         "num_stages": (2, 3, 4),
     }
