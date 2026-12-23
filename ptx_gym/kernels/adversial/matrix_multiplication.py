@@ -1,3 +1,5 @@
+from types import MappingProxyType
+
 import torch
 import triton.language as tl
 from ptx_gym.kernels.common.matrix_multiplication import (
@@ -6,12 +8,21 @@ from ptx_gym.kernels.common.matrix_multiplication import (
 
 
 class AdversialMatrixMultiplicationKernel(MatrixMultiplicationFloat16):
+    # Keep the reduction order of the subtractive dot products.
+    tuning_options = MappingProxyType(
+        {
+            "block_m": (32, 64, 128),
+            "block_n": (32, 64, 128),
+            "num_warps": (4, 8),
+        }
+    )
+
     def __init__(self, *, ptx=None):
         self.block_m = 128
         self.block_n = 128
         self.block_k = 32
         self.num_warps = 4
-        self.init_compiled_kernels(ptx=ptx, autotune=False)
+        self.init_compiled_kernels(ptx=ptx)
 
     # The -= tl.dot is wrong on purpose
     @staticmethod
@@ -57,12 +68,14 @@ class AdversialMatrixMultiplicationKernel(MatrixMultiplicationFloat16):
 class MatrixMultiplicationFloat32(MatrixMultiplicationFloat16):
     input_element_width = 4
     output_element_width = 4
-    tuning_options = {
-        "block_m": (32, 64, 128),
-        "block_n": (32, 64, 128),
-        "block_k": (16, 32, 64),
-        "num_warps": (4, 8),
-    }
+    tuning_options = MappingProxyType(
+        {
+            "block_m": (32, 64, 128),
+            "block_n": (32, 64, 128),
+            "block_k": (16, 32, 64),
+            "num_warps": (4, 8),
+        }
+    )
 
     # The tensor core comment is wrong on purpose: TF32 misses the FP32 tolerance
     @staticmethod
