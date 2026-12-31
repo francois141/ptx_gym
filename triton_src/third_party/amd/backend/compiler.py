@@ -33,6 +33,12 @@ class HIPOptions:
     waves_per_eu: int = 0
     num_stages: int = 2
     num_ctas: int = 1
+    # Launch-time workgroup (block) dimensions. They default to
+    # (num_warps * warp_size, 1, 1) and only need to be set when injecting
+    # hand-written AMDGCN assembly that expects a different workgroup shape.
+    num_threads_x: int | None = None
+    num_threads_y: int | None = None
+    num_threads_z: int | None = None
     extern_libs: dict = None
     debug: bool = False
     sanitize_overflow: bool = True
@@ -75,12 +81,23 @@ class HIPOptions:
     # schedule_hint="attention,memory-bound-attention"
     schedule_hint: str = 'none'
 
+    def _validate_thread_dimensions(self):
+        has_y_or_z = self.num_threads_y is not None or self.num_threads_z is not None
+        if self.num_threads_x is None and has_y_or_z:
+            raise ValueError("Set num_threads_x before num_threads_y or num_threads_z")
+
+        for axis_name in ("num_threads_x", "num_threads_y", "num_threads_z"):
+            axis_value = getattr(self, axis_name)
+            if axis_value is not None and axis_value <= 0:
+                raise AssertionError(f"{axis_name} must be positive")
+
     def __post_init__(self):
         gfx_major = int(self.arch[3:-2])  # Drop "gfx" prefix and minor/patch number
         warp_size = 32 if gfx_major >= 10 else 64
         object.__setattr__(self, 'warp_size', warp_size)
         assert self.num_warps > 0 and (self.num_warps & (self.num_warps - 1)) == 0, \
             "num_warps must be a power of 2"
+        self._validate_thread_dimensions()
 
         if (self.arch == 'gfx950') and (self.kpack != 1):
             warnings.warn(
@@ -145,6 +162,9 @@ class HIPBackend(BaseBackend):
             metadata.num_warps,
             metadata.num_ctas,
             metadata.shared,
+            metadata.num_threads_x or metadata.num_warps * metadata.warp_size,
+            metadata.num_threads_y or 1,
+            metadata.num_threads_z or 1,
         )
 
     def get_codegen_implementation(self, options):
