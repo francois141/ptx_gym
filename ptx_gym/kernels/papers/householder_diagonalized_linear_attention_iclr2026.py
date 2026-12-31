@@ -462,8 +462,6 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Backward(TritonPTXKernel):
         d_bg_ptr,
         d_gk_ptr,
         d_gk_offset_ptr,
-        cu_seqlens_ptr,
-        chunk_indices_ptr,
         scale: tl.constexpr,
         T: tl.constexpr,
         RANK_AB: tl.constexpr,
@@ -474,8 +472,6 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Backward(TritonPTXKernel):
         BC: tl.constexpr,
         BC_AB: tl.constexpr,
         BK: tl.constexpr,
-        IS_VARLEN: tl.constexpr,
-        GATHER_SUPPORTED: tl.constexpr,
     ):
         q = q_ptr
         k = k_ptr
@@ -824,8 +820,6 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Backward(TritonPTXKernel):
             d_bg,
             d_gk,
             d_gk_offset,
-            None,
-            None,
             scale=self.scale,
             T=sequence_length,
             RANK_AB=self.rank,
@@ -836,8 +830,6 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Backward(TritonPTXKernel):
             BC=block_c,
             BC_AB=block_c * self.rank,
             BK=block_k,
-            IS_VARLEN=False,
-            GATHER_SUPPORTED=False,
             **launch_kwargs,
         )
         return (d_q, d_k, d_a, d_b, d_gk, d_gk_offset), kernel
