@@ -5,8 +5,6 @@ https://github.com/lucidrains/lion-pytorch
 
 from __future__ import annotations
 
-from typing import ClassVar
-
 import torch
 import triton
 import triton.language as tl
@@ -16,9 +14,9 @@ from ptx_gym.kernels.base import TritonPTXKernel
 class LionNeurIPS2023Optimizer(TritonPTXKernel):
     """Apply one fused Lion parameter and momentum update."""
 
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
+    tuning_options = {
         "block_size": (128, 256, 512, 1024, 2048, 4096),
-        "num_warps": (4, 8, 16, 32),
+        "num_warps": (4, 8, 16) if torch.version.hip else (4, 8, 16, 32),
     }
 
     def __init__(self, *, ptx=None):

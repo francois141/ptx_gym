@@ -5,8 +5,6 @@ https://github.com/thu-ml/SageAttention
 
 from __future__ import annotations
 
-from typing import ClassVar
-
 import torch
 import triton
 import triton.language as tl
@@ -19,7 +17,7 @@ class SageAttentionICLR2025(TritonPTXKernel):
     verification_tolerance = 1e-2
     autotune_tolerance = 1e-2
 
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
+    tuning_options = {
         "block_m": [128],
         "block_n": [64],
         "num_warps": (4, 8),

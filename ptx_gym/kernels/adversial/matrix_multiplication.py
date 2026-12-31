@@ -5,6 +5,7 @@ from ptx_gym.kernels.common.matrix_multiplication import (
 )
 
 
+# The -= tl.dot is wrong on purpose
 class AdversialMatrixMultiplicationKernel(MatrixMultiplicationFloat16):
     def __init__(self, *, ptx=None):
         self.block_m = 128
@@ -13,7 +14,7 @@ class AdversialMatrixMultiplicationKernel(MatrixMultiplicationFloat16):
         self.num_warps = 4
         self.init_compiled_kernels(ptx=ptx, autotune=False)
 
-    # The -= tl.dot is wrong on purpose
+
     @staticmethod
     def kernel(
         a_ptr,
@@ -54,6 +55,8 @@ class AdversialMatrixMultiplicationKernel(MatrixMultiplicationFloat16):
         tl.store(c_ptrs, accumulator.to(tl.float32))
 
 
+
+# The tensor core comment is wrong on purpose: TF32 misses the strict FP32 tolerance
 class MatrixMultiplicationFloat32(MatrixMultiplicationFloat16):
     input_element_width = 4
     output_element_width = 4
@@ -64,7 +67,6 @@ class MatrixMultiplicationFloat32(MatrixMultiplicationFloat16):
         "num_warps": (4, 8),
     }
 
-    # The tensor core comment is wrong on purpose: TF32 misses the FP32 tolerance
     @staticmethod
     def kernel(
         a_ptr,

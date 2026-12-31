@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import ClassVar
-
 import torch
 import triton
 import triton.language as tl
@@ -13,10 +11,10 @@ from ptx_gym.kernels.base import TritonPTXKernel
 class Mamba2ChunkScanForward(TritonPTXKernel):
     """Run Mamba-2's chunk scan with state, residual, and gate paths."""
 
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
-        "block_size_m": (32, 64, 128),
-        "block_size_n": (32, 64, 128),
-        "block_size_k": (32, 64),
+    tuning_options = {
+        "block_size_m": (32, 64, 128, 256),
+        "block_size_n": (32, 64, 128, 256),
+        "block_size_k": (32, 64, 128, 256),
         "num_warps": (2, 4, 8),
         "num_stages": (3, 4, 5),
     }

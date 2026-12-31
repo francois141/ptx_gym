@@ -14,7 +14,7 @@ GEMV_SPEC_PATH = Path(__file__).resolve().parents[1] / "specs" / "gemv.spec"
 class MatrixVectorMultiplicationFloat16Kernel(TritonPTXKernel):
     input_element_width = 2
     tuning_options = {
-        "block_m": (32, 64, 128, 256),
+        "block_m": (32, 64, 128, 256, 512, 1024),
         "block_k": (32, 64, 128, 256, 512, 1024),
         "num_warps": (4, 8, 16),
     }

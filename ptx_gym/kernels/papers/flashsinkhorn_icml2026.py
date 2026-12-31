@@ -5,8 +5,6 @@ https://github.com/ot-triton-lab/flash-sinkhorn/
 
 from __future__ import annotations
 
-from typing import ClassVar
-
 import torch
 import triton
 import triton.language as tl
@@ -16,7 +14,7 @@ from ptx_gym.kernels.base import TritonPTXKernel
 class FlashSinkhornFusedSchurMatvec(TritonPTXKernel):
     """Compute a fused symmetric Sinkhorn update for source and target potentials."""
 
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
+    tuning_options = {
         "block_m": (16, 32, 64, 128, 256),
         "block_n": (16, 32, 64, 128, 256),
         "block_k": (16, 32, 64, 128, 256),

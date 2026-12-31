@@ -1,5 +1,3 @@
-from typing import ClassVar
-
 import torch
 import triton
 import triton.language as tl
@@ -72,7 +70,7 @@ def _flash_attention_fwd_inner(
 
 
 class AdversialFlashAttentionKernel(TritonPTXKernel):
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
+    tuning_options = {
         "block_m": (32, 64, 128, 256),
         "block_n": (32, 64, 128, 256),
         "num_warps": (4, 8, 16),
@@ -91,7 +89,7 @@ class AdversialFlashAttentionKernel(TritonPTXKernel):
         self.stage = 3
         self.num_warps = 8
         self.num_stages = 4
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(ptx=ptx, autotune=False)
 
     @staticmethod
     def kernel(

@@ -5,8 +5,6 @@ https://github.com/cxiliao/ChanMix
 
 from __future__ import annotations
 
-from typing import ClassVar
-
 import torch
 import triton
 import triton.language as tl
@@ -76,7 +74,7 @@ def _cache_layout(channel_store_bits, device):
 class ChanMixICLR2026SetCache(TritonPTXKernel):
     """Pack ChanMix's already-quantized mixed-bit KV-cache values into bytes."""
 
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
+    tuning_options = {
         "num_warps": (1, 2, 4, 8),
         "num_stages": (1, 2, 3, 4),
     }
@@ -306,7 +304,7 @@ class ChanMixICLR2026SetCache(TritonPTXKernel):
 class ChanMixICLR2026GetCache(TritonPTXKernel):
     """Unpack and dequantize ChanMix's mixed-bit KV cache."""
 
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
+    tuning_options = {
         "num_warps": (1, 2, 4, 8),
         "num_stages": (1, 2, 3, 4),
     }

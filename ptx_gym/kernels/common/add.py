@@ -1,5 +1,3 @@
-from typing import ClassVar
-
 import torch
 import triton
 import triton.language as tl
@@ -8,7 +6,7 @@ from ptx_gym.kernels.common.float8 import Float8KernelMixin
 
 
 class AddFloat16Kernel(TritonPTXKernel):
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
+    tuning_options = {
         "block_size": (32, 64, 128, 256, 512, 1024, 2048),
         "num_warps": (4, 8, 16),
     }

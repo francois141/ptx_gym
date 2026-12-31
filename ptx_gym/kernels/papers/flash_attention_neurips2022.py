@@ -19,9 +19,9 @@ class FlashAttentionNeurIPS2022Forward(TritonPTXKernel):
     """Tiled online-softmax attention following the original FlashAttention kernel."""
 
     verification_tolerance: ClassVar[float] = 1e-2
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
-        "block_m": (16, 32, 64),
-        "block_n": (16, 32, 64),
+    tuning_options = {
+        "block_m": (16, 32, 64, 128, 256),
+        "block_n": (16, 32, 64, 128, 256),
         "num_warps": (4, 8),
         "num_stages": (2, 3, 4),
     }
@@ -313,7 +313,7 @@ class FlashAttentionNeurIPS2022Backward(TritonPTXKernel):
     """Tiled query gradient paired with the original FlashAttention forward pass."""
 
     verification_tolerance: ClassVar[float] = 1e-1
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
+    tuning_options = {
         "block_m": (16, 32, 64),
         "block_n": (16, 32, 64),
         "num_warps": (4, 8),
