@@ -51,7 +51,10 @@ def extract_ptx(
     print_ttgir: bool = False,
     print_llir: bool = False,
 ) -> str | None:
-    """Return PTX from a compiled Triton kernel and optionally print IR stages.
+    """Return the target assembly of a compiled Triton kernel.
+
+    This is PTX on NVIDIA and AMDGCN assembly on AMD: the last textual stage
+    before the backend binary, and the stage a candidate replaces.
 
     Args:
         compiled_kernel: Triton's compiled kernel object with an ``asm`` mapping.
@@ -60,7 +63,8 @@ def extract_ptx(
         print_llir: Whether to print the LLVM IR snippet.
 
     Returns:
-        The compiled PTX source when present, otherwise ``None``.
+        The compiled PTX (NVIDIA) or AMDGCN (AMD) source when present,
+        otherwise ``None``.
     """
     if print_ttir:
         ttir = compiled_kernel.asm.get("ttir")
@@ -77,8 +81,11 @@ def extract_ptx(
         print(f"llir: {llir[:1000] if llir is not None else None}")
         print("-" * 100 + "\n")
 
-    ptx = compiled_kernel.asm.get("ptx")
-    return ptx if isinstance(ptx, str) else None
+    for stage in ("ptx", "amdgcn"):
+        assembly = compiled_kernel.asm.get(stage)
+        if isinstance(assembly, str):
+            return assembly
+    return None
 
 
 def dump_kernel_ptx(kernel, inputs=None):

@@ -6,6 +6,7 @@ from importlib import import_module
 os.environ.setdefault("TRITON_BACKENDS_IN_TREE", "1")
 
 _EXPORTS = {
+    "AMDGCNSignatureParameter": "ptx_gym.helpers.amdgcn",
     "CompilationResult": "ptx_gym.evaluation.compilation",
     "EvaluatedCandidate": "ptx_gym.evaluation.types",
     "KernelTuningResult": "ptx_gym.kernels.base",
@@ -19,7 +20,7 @@ _EXPORTS = {
     "benchmark_operator": "ptx_gym.evaluation.evaluate",
     "clear_triton_cache": "ptx_gym.helpers.triton",
     "compile_ptx": "ptx_gym.evaluation.compilation",
-    "dump_kernel_ptx": "ptx_gym.api",
+    "dump_kernel_assembly": "ptx_gym.api",
     "evaluate_candidate": "ptx_gym.api",
     "evaluate_ptx_performance": "ptx_gym.evaluation.performance",
     "extract_ptx": "ptx_gym.helpers.triton",
@@ -32,6 +33,7 @@ _EXPORTS = {
     "jit_fixed_parameters": "ptx_gym.helpers.triton",
     "kernel_list": "ptx_gym.kernels",
     "list_kernels": "ptx_gym.api",
+    "parse_amdgcn_signature": "ptx_gym.helpers.amdgcn",
     "parse_ptx_signature": "ptx_gym.helpers.ptx",
     "resolve_kernel": "ptx_gym.kernels",
     "run_ptx_compilation": "ptx_gym.evaluation.compilation",

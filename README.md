@@ -93,7 +93,7 @@ it after setting the [environment variables](#environment-variables).
 from ptx_gym import (
     Payload,
     TritonPTXCandidateEvaluator,
-    dump_kernel_ptx,
+    dump_kernel_assembly,
     evaluate_candidate,
     get_kernel_data,
     list_kernels,
@@ -108,19 +108,19 @@ print(list_kernels())
 
 # 2. Get everything a model needs to write PTX for the kernel. The first call
 #    autotunes the Triton baseline and caches it for the rest of the process,
-#    so get_kernel_data, dump_kernel_ptx, and evaluate_candidate all agree on
+#    so get_kernel_data, dump_kernel_assembly, and evaluate_candidate all agree on
 #    the same launch configuration.
 data = get_kernel_data(KERNEL_ID)
 print(data["source"])            # Triton source of the kernel
 print(data["system"])            # {"target": "sm_..", "version": .., "address_size": 64}
 print(data["num_warps"])         # CTA size is num_warps * 32 threads
 print(data["constexpr_values"])  # constexpr values baked into the kernel
-print(data["ptx_signature"])     # [{"name": .., "ptx_type": ..}, ...] the entry must match
+print(data["signature"])         # [{"name": .., "argument_type": ..}, ...]
 
 # 3. Submit a candidate. Here it is Triton's own PTX, which should pass with a
 #    speedup close to 1.0 (a quick check that the setup works). Put your
 #    model's PTX here instead.
-candidate_ptx = dump_kernel_ptx(KERNEL_ID)
+candidate_ptx = dump_kernel_assembly(KERNEL_ID)
 result = evaluate_candidate(
     KERNEL_ID,
     {"ptx": candidate_ptx, "num_threads_x": data["num_warps"] * 32},
@@ -152,7 +152,7 @@ print(result.to_json())
 A few rules apply to every candidate:
 
 - `ptx` is the full PTX module. Its entry signature must match
-  `ptx_signature`.
+  `data["signature"]`.
 - `threads_x`, `threads_y`, and `threads_z` set the CTA dimensions, at most
   1024 threads in total. If the PTX declares `.reqntid` or `.maxntid`, these
   values must agree with it. In dicts, `num_threads_x`, `num_threads_y`, and
