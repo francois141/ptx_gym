@@ -467,6 +467,9 @@ class HIPBackend(BaseBackend):
         names = re.findall(r"define amdgpu_kernel void @([a-zA-Z_][a-zA-Z0-9_]*)", src)
         assert len(names) == 1
         metadata["name"] = names[0]
+        # Reject inline PTX math before LLVM aborts on its register constraints.
+        if re.search(r'\basm\s+(?:\w+\s+)*"\s*\w+\.approx\.f32\b', src):
+            raise RuntimeError("Inline PTX math is not supported on AMD GPUs")
         # llvm -> hsaco
         flags = []
         features = '-real-true16' if 'gfx11' in options.arch else ''
