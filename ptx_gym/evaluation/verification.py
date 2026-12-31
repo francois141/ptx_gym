@@ -113,11 +113,10 @@ class OutputVerifier(BaseVerifier):
 
         return ~ok
 
-    def _bad_indices(self, actual, expected, limit=None):
-        bad = self._bad_mask(actual, expected).nonzero(as_tuple=False)
-        if limit is None:
-            return bad
-        return bad[:limit]
+    def _bad_indices(self, bad_mask):
+        num_wrong = bad_mask.sum().item()
+        limit = num_wrong if self.max_print is None else min(num_wrong, self.max_print)
+        return torch.nonzero_static(bad_mask, size=limit), num_wrong
 
     def _error_stats(self, actual, expected, mask=None):
         expected = expected.to(actual.dtype)
@@ -180,9 +179,9 @@ class OutputVerifier(BaseVerifier):
             return report
 
         bad_mask = self._bad_mask(expected_out, triton_out)
-        bad = self._bad_indices(expected_out, triton_out, limit=self.max_print)
+        bad, num_wrong = self._bad_indices(bad_mask)
         report["wrong_indices"] = bad.cpu()
-        report["num_wrong"] = int(bad_mask.sum().detach().cpu().item())
+        report["num_wrong"] = num_wrong
         report["error_stats"] = {
             "all_values": self._error_stats(triton_out, expected_out),
             "wrong_values": self._error_stats(triton_out, expected_out, bad_mask),
