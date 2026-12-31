@@ -148,49 +148,50 @@ class OutputVerifier(BaseVerifier):
         }
 
     def _failure_report(
-        self,
-        iteration,
-        triton_out,
-        expected_out,
-        expected_name="ptx",
+        self, iteration, candidate_values, expected_values, *, baseline_name
     ):
+        if baseline_name == "candidate":
+            raise ValueError("baseline_name must differ from 'candidate'")
+
         report = {
             "status": "failed",
             "seed": self.seed,
             "iteration": iteration,
         }
 
-        if not isinstance(expected_out, torch.Tensor) or not isinstance(
-            triton_out, torch.Tensor
+        if not isinstance(candidate_values, torch.Tensor) or not isinstance(
+            expected_values, torch.Tensor
         ):
-            report[f"{expected_name}_output"] = dump_nested(expected_out)
-            report["triton_output"] = dump_nested(triton_out)
+            report["candidate_output"] = dump_nested(candidate_values)
+            report[f"{baseline_name}_output"] = dump_nested(expected_values)
             return report
 
-        report[f"{expected_name}_output"] = tensor_summary(expected_out)
-        report["triton_output"] = tensor_summary(triton_out)
+        report["candidate_output"] = tensor_summary(candidate_values)
+        report[f"{baseline_name}_output"] = tensor_summary(expected_values)
 
-        if expected_out.shape != triton_out.shape:
+        if candidate_values.shape != expected_values.shape:
             report["error"] = {
                 "type": "shape_mismatch",
-                f"{expected_name}_shape": tuple(expected_out.shape),
-                "triton_shape": tuple(triton_out.shape),
+                "candidate_shape": tuple(candidate_values.shape),
+                f"{baseline_name}_shape": tuple(expected_values.shape),
             }
             return report
 
-        bad_mask = self._bad_mask(expected_out, triton_out)
+        bad_mask = self._bad_mask(candidate_values, expected_values)
         bad, num_wrong = self._bad_indices(bad_mask)
         report["wrong_indices"] = bad.cpu()
         report["num_wrong"] = num_wrong
         report["error_stats"] = {
-            "all_values": self._error_stats(triton_out, expected_out),
-            "wrong_values": self._error_stats(triton_out, expected_out, bad_mask),
+            "all_values": self._error_stats(candidate_values, expected_values),
+            "wrong_values": self._error_stats(
+                candidate_values, expected_values, bad_mask
+            ),
         }
         report["wrong_values"] = [
             {
                 "index": tuple(idx.tolist()),
-                expected_name: expected_out[tuple(idx)].detach().cpu().item(),
-                "triton": triton_out[tuple(idx)].detach().cpu().item(),
+                "candidate": candidate_values[tuple(idx)].detach().cpu().item(),
+                baseline_name: expected_values[tuple(idx)].detach().cpu().item(),
             }
             for idx in bad
         ]
@@ -222,7 +223,7 @@ class OutputVerifier(BaseVerifier):
                     iteration,
                     ptx_out,
                     triton_out,
-                    expected_name="triton",
+                    baseline_name="triton",
                 )
                 return False
 
@@ -254,7 +255,7 @@ class OutputVerifier(BaseVerifier):
                     iteration,
                     triton_out,
                     torch_out,
-                    expected_name="torch",
+                    baseline_name="torch",
                 )
                 return False
 
