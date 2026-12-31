@@ -118,34 +118,31 @@ class OutputVerifier(BaseVerifier):
         limit = num_wrong if self.max_print is None else min(num_wrong, self.max_print)
         return torch.nonzero_static(bad_mask, size=limit), num_wrong
 
-    def _error_stats(self, actual, expected, mask=None):
-        expected = expected.to(actual.dtype)
-        actual64 = actual.detach().to(torch.float64)
-        expected64 = expected.detach().to(torch.float64)
-        abs_error = torch.abs(actual64 - expected64)
-        rel_denom = torch.clamp(
-            torch.abs(expected64),
-            min=torch.finfo(torch.float64).eps,
+    @staticmethod
+    def _error_stats(actual, expected, bad_mask, num_wrong):
+        reference = expected.detach().to(actual.dtype).double()
+        abs_error = (actual.detach().double() - reference).abs_()
+        rel_error = abs_error / reference.abs().clamp_min_(
+            torch.finfo(torch.float64).eps
         )
-        rel_error = abs_error / rel_denom
 
-        if mask is not None:
-            abs_error = abs_error[mask]
-            rel_error = rel_error[mask]
-        if abs_error.numel() == 0:
+        def summarize(count):
             return {
-                "max_abs_error": 0.0,
-                "mean_abs_error": 0.0,
-                "max_relative_error": 0.0,
-                "mean_relative_error": 0.0,
+                "max_abs_error": abs_error.max().item(),
+                "mean_abs_error": abs_error.sum().item() / count,
+                "max_relative_error": rel_error.max().item(),
+                "mean_relative_error": rel_error.sum().item() / count,
             }
 
-        return {
-            "max_abs_error": abs_error.max().detach().cpu().item(),
-            "mean_abs_error": abs_error.mean().detach().cpu().item(),
-            "max_relative_error": rel_error.max().detach().cpu().item(),
-            "mean_relative_error": rel_error.mean().detach().cpu().item(),
-        }
+        all_values = summarize(actual.numel())
+        if num_wrong == actual.numel():
+            return {"all_values": all_values, "wrong_values": all_values}
+
+        # Reuse the error buffers instead of gathering two more large tensors.
+        correct = ~bad_mask
+        abs_error.masked_fill_(correct, 0)
+        rel_error.masked_fill_(correct, 0)
+        return {"all_values": all_values, "wrong_values": summarize(num_wrong)}
 
     def _failure_report(
         self, iteration, candidate_values, expected_values, *, baseline_name
@@ -179,21 +176,23 @@ class OutputVerifier(BaseVerifier):
 
         bad_mask = self._bad_mask(candidate_values, expected_values)
         bad, num_wrong = self._bad_indices(bad_mask)
-        report["wrong_indices"] = bad.cpu()
+        indices = tuple(bad.unbind(1))
+        positions = bad.tolist()
+        candidate_samples = candidate_values[indices].reshape(-1).tolist()
+        expected_samples = expected_values[indices].reshape(-1).tolist()
+        report["wrong_indices"] = positions
         report["num_wrong"] = num_wrong
-        report["error_stats"] = {
-            "all_values": self._error_stats(candidate_values, expected_values),
-            "wrong_values": self._error_stats(
-                candidate_values, expected_values, bad_mask
-            ),
-        }
+        report["error_stats"] = self._error_stats(
+            candidate_values, expected_values, bad_mask, num_wrong
+        )
+        mismatches = zip(positions, candidate_samples, expected_samples)
         report["wrong_values"] = [
             {
-                "index": tuple(idx.tolist()),
-                "candidate": candidate_values[tuple(idx)].detach().cpu().item(),
-                baseline_name: expected_values[tuple(idx)].detach().cpu().item(),
+                "index": index,
+                "candidate": candidate_value,
+                baseline_name: expected_value,
             }
-            for idx in bad
+            for index, candidate_value, expected_value in mismatches
         ]
 
         return report
