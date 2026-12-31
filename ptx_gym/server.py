@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import argparse
 import threading
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
 from ptx_gym.api import (
-    dump_kernel_ptx,
+    dump_kernel_assembly,
     evaluate_candidate,
     get_kernel_data,
     is_gpu_available,
@@ -96,9 +97,9 @@ def create_app() -> Flask:
     # under _GPU_LOCK; the metadata endpoints above do not touch the GPU.
 
     @app.post("/dump_kernel_ptx")
-    def _dump_kernel_ptx():
+    def _dump_kernel_assembly():
         kernel_id = _required(_body(), "kernel_id")
-        return jsonify(ptx=_run_on_gpu(dump_kernel_ptx, kernel_id))
+        return jsonify(ptx=_run_on_gpu(dump_kernel_assembly, kernel_id))
 
     @app.post("/get_kernel_data")
     def _get_kernel_data():

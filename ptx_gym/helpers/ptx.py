@@ -9,6 +9,9 @@ class PTXSignatureParameter:
     name: str
     ptx_type: str
 
+    def to_dict(self):
+        return {"name": self.name, "argument_type": self.ptx_type}
+
 
 # Matches a PTX kernel/function declaration and captures:
 #   - name: kernel/function name
@@ -29,9 +32,7 @@ _PTX_PROTOTYPE_RE = re.compile(
 # Examples:
 #   ".param .u64 input"      -> input
 #   ".param .u64 buffer[8]"  -> buffer
-_PTX_PARAM_NAME_RE = re.compile(
-    r"(?P<name>[A-Za-z_$][\w$]*)(?:\[[^\]]+\])?\s*$"
-)
+_PTX_PARAM_NAME_RE = re.compile(r"(?P<name>[A-Za-z_$][\w$]*)(?:\[[^\]]+\])?\s*$")
 
 # Matches scalar PTX types such as:
 #   .u32, .u64
@@ -41,9 +42,7 @@ _PTX_PARAM_NAME_RE = re.compile(
 #   .f16x2
 #   .b8, .b16, .b32, .b64, .b128
 #   .pred
-_PTX_TYPE_RE = re.compile(
-    r"\.(?:b\d+|u\d+|s\d+|f\d+(?:x\d+)?|bf16(?:x2)?|pred)"
-)
+_PTX_TYPE_RE = re.compile(r"\.(?:b\d+|u\d+|s\d+|f\d+(?:x\d+)?|bf16(?:x2)?|pred)")
 
 
 def parse_ptx_signature(ptx: str) -> tuple[PTXSignatureParameter, ...]:
@@ -61,9 +60,7 @@ def parse_ptx_signature(ptx: str) -> tuple[PTXSignatureParameter, ...]:
 
         name_match = _PTX_PARAM_NAME_RE.search(declaration)
         if name_match is None:
-            raise ValueError(
-                f"Could not parse PTX parameter name from: {declaration}"
-            )
+            raise ValueError(f"Could not parse PTX parameter name from: {declaration}")
 
         # Everything before the parameter name contains PTX qualifiers.
         #
