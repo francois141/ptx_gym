@@ -1,14 +1,11 @@
 import random
 
 import torch
+
 from ptx_gym.evaluation.base import BaseVerifier
 from ptx_gym.helpers.environment import get_available_video_memory_bytes
 from ptx_gym.helpers.kernels import has_ptx_code
-from ptx_gym.helpers.serialization import (
-    dump_nested,
-    tensor_bytes,
-    tensor_summary,
-)
+from ptx_gym.helpers.serialization import dump_nested, tensor_bytes
 
 
 class OutputVerifier(BaseVerifier):
@@ -60,7 +57,7 @@ class OutputVerifier(BaseVerifier):
         ):
             raise ValueError(
                 f"generated {input_bytes} bytes of tensor inputs, "
-                f"above verification memory budget {self._max_verification_bytes} bytes "
+                f"above verification budget of {self._max_verification_bytes} bytes "
                 f"({self.max_video_memory_fraction:.0%} of available video memory)"
             )
 
@@ -72,9 +69,7 @@ class OutputVerifier(BaseVerifier):
         if isinstance(inputs, list):
             return [self._clone_inputs(value) for value in inputs]
         if isinstance(inputs, dict):
-            return {
-                key: self._clone_inputs(value) for key, value in inputs.items()
-            }
+            return {key: self._clone_inputs(value) for key, value in inputs.items()}
         return inputs
 
     def _same(self, actual, expected):
@@ -144,58 +139,93 @@ class OutputVerifier(BaseVerifier):
         rel_error.masked_fill_(correct, 0)
         return {"all_values": all_values, "wrong_values": summarize(num_wrong)}
 
+    def _sequence_details(self, actual, expected, baseline_name):
+        if len(actual) != len(expected):
+            return {"error": {"type": "length_mismatch"}}
+
+        outputs = [
+            self._comparison_details(candidate, reference, baseline_name)
+            for candidate, reference in zip(actual, expected)
+        ]
+        return {"outputs": outputs}
+
+    def _dict_details(self, actual, expected, baseline_name):
+        if actual.keys() != expected.keys():
+            return {"error": {"type": "key_mismatch"}}
+
+        outputs = {
+            key: self._comparison_details(value, expected[key], baseline_name)
+            for key, value in actual.items()
+        }
+        return {"outputs": outputs}
+
+    def _tensor_details(self, actual, expected, baseline_name):
+        if actual.shape != expected.shape:
+            return {
+                "error": {
+                    "type": "shape_mismatch",
+                    "candidate_shape": tuple(actual.shape),
+                    f"{baseline_name}_shape": tuple(expected.shape),
+                }
+            }
+
+        bad_mask = self._bad_mask(actual, expected)
+        bad, num_wrong = self._bad_indices(bad_mask)
+        if not num_wrong:
+            return {"status": "passed", "num_wrong": 0}
+
+        indices = tuple(bad.unbind(1))
+        positions = bad.tolist()
+
+        candidate_samples = actual[indices].reshape(-1).tolist()
+        expected_samples = expected[indices].reshape(-1).tolist()
+
+        mismatches = zip(positions, candidate_samples, expected_samples)
+        return {
+            "status": "failed",
+            "num_wrong": num_wrong,
+            "wrong_indices": positions,
+            "error_stats": self._error_stats(actual, expected, bad_mask, num_wrong),
+            "wrong_values": [
+                {
+                    "index": index,
+                    "candidate": candidate_value,
+                    baseline_name: expected_value,
+                }
+                for index, candidate_value, expected_value in mismatches
+            ],
+        }
+
+    def _comparison_details(self, actual, expected, baseline_name):
+        if isinstance(actual, (list, tuple)) and isinstance(expected, (list, tuple)):
+            return self._sequence_details(actual, expected, baseline_name)
+
+        if isinstance(actual, dict) and isinstance(expected, dict):
+            return self._dict_details(actual, expected, baseline_name)
+
+        if isinstance(actual, torch.Tensor) and isinstance(expected, torch.Tensor):
+            return self._tensor_details(actual, expected, baseline_name)
+
+        return {"status": "passed" if self._same(actual, expected) else "failed"}
+
     def _failure_report(
         self, iteration, candidate_values, expected_values, *, baseline_name
     ):
         if baseline_name == "candidate":
             raise ValueError("baseline_name must differ from 'candidate'")
 
-        report = {
+        comparison_details = self._comparison_details(
+            candidate_values, expected_values, baseline_name
+        )
+
+        return {
             "status": "failed",
             "seed": self.seed,
             "iteration": iteration,
+            "candidate_output": dump_nested(candidate_values),
+            f"{baseline_name}_output": dump_nested(expected_values),
+            **comparison_details,
         }
-
-        if not isinstance(candidate_values, torch.Tensor) or not isinstance(
-            expected_values, torch.Tensor
-        ):
-            report["candidate_output"] = dump_nested(candidate_values)
-            report[f"{baseline_name}_output"] = dump_nested(expected_values)
-            return report
-
-        report["candidate_output"] = tensor_summary(candidate_values)
-        report[f"{baseline_name}_output"] = tensor_summary(expected_values)
-
-        if candidate_values.shape != expected_values.shape:
-            report["error"] = {
-                "type": "shape_mismatch",
-                "candidate_shape": tuple(candidate_values.shape),
-                f"{baseline_name}_shape": tuple(expected_values.shape),
-            }
-            return report
-
-        bad_mask = self._bad_mask(candidate_values, expected_values)
-        bad, num_wrong = self._bad_indices(bad_mask)
-        indices = tuple(bad.unbind(1))
-        positions = bad.tolist()
-        candidate_samples = candidate_values[indices].reshape(-1).tolist()
-        expected_samples = expected_values[indices].reshape(-1).tolist()
-        report["wrong_indices"] = positions
-        report["num_wrong"] = num_wrong
-        report["error_stats"] = self._error_stats(
-            candidate_values, expected_values, bad_mask, num_wrong
-        )
-        mismatches = zip(positions, candidate_samples, expected_samples)
-        report["wrong_values"] = [
-            {
-                "index": index,
-                "candidate": candidate_value,
-                baseline_name: expected_value,
-            }
-            for index, candidate_value, expected_value in mismatches
-        ]
-
-        return report
 
     def verify(self, op) -> bool:
         assert has_ptx_code(getattr(op, "ptx", None))
