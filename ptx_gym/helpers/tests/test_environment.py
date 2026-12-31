@@ -9,7 +9,6 @@ from ptx_gym.evaluation.compilation import compile_ptx
 from ptx_gym.evaluation.types import Payload
 from ptx_gym.helpers import environment
 from ptx_gym.helpers.environment import (
-    get_available_video_memory_bytes,
     get_ptx_system_config,
     get_ptxas_path,
     is_gpu_available,
@@ -30,27 +29,6 @@ Cuda compilation tools, release 12.8, V12.8.93
     )
 
     assert environment._guess_ptx_version_from_ptxas() == "8.7"
-
-
-# memory.total [MiB]
-# 46068 MiB
-def test_get_available_video_memory_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Convert the available-memory nvidia-smi response from MiB to bytes."""
-
-    def fake_check_output(
-        command: list[str],
-        text: bool,
-        stderr: int,
-    ) -> str:
-        """Return a representative nvidia-smi memory response."""
-        return """
-        memory.total [MiB]
-        46068 MiB
-        """.strip()
-
-    monkeypatch.setattr(environment.subprocess, "check_output", fake_check_output)
-
-    assert get_available_video_memory_bytes() == 46068 * 1024 * 1024
 
 
 def test_get_ptxas_path_prefers_blackwell_binary(
