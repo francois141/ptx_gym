@@ -382,7 +382,7 @@ static const char *hipLibSearchPaths[] = {{"{libhip_path}"}};
 // The list of HIP dynamic library symbols and their signature we are interested
 // in this file.
 #define HIP_SYMBOL_LIST(FOR_EACH_ERR_FN, FOR_EACH_STR_FN)                     \\
-  FOR_EACH_STR_FN(hipGetLastError, true)                                      \\
+  FOR_EACH_ERR_FN(hipGetLastError, true, void)                                \\
   FOR_EACH_STR_FN(hipGetErrorString, true, hipError_t hipError)               \\
   FOR_EACH_ERR_FN(hipDrvLaunchKernelEx, false,                                \\
                   const HIP_LAUNCH_CONFIG *config,                            \\
@@ -482,6 +482,9 @@ static inline void gpuAssert(hipError_t code, const char *file, int line)
       char err[1024] = {{0}};
       snprintf(err, 1024, "%s Code: %d, Messsage: %s", prefix, code, str );
       PyErr_SetString(PyExc_RuntimeError, err);
+      // HIP keeps the failure as the thread's last error, which PyTorch
+      // would report on its next kernel launch. Clear it.
+      (void)hipSymbolTable.hipGetLastError();
    }}
 }}
 

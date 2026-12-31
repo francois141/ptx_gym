@@ -125,6 +125,7 @@ static const char *hipLibSearchPaths[] = {"/*py_libhip_search_path*/"};
 // |FOR_EACH_ERR_FN| is a macro to process APIs that return hipError_t;
 // |FOR_EACH_STR_FN| is a macro to process APIs that return const char *.
 #define HIP_SYMBOL_LIST(FOR_EACH_ERR_FN, FOR_EACH_STR_FN)                      \
+  FOR_EACH_ERR_FN(hipGetLastError, void)                                       \
   FOR_EACH_STR_FN(hipGetErrorString, hipError_t hipError)                      \
   FOR_EACH_ERR_FN(hipGetDeviceProperties, hipDeviceProp_t *prop, int deviceId) \
   FOR_EACH_ERR_FN(hipModuleLoadDataEx, hipModule_t *module, const void *image, \
@@ -287,6 +288,9 @@ static inline void gpuAssert(hipError_t code, const char *file, int line) {
         gil_state = PyGILState_Ensure();
         PyErr_SetString(PyExc_RuntimeError, err);
         PyGILState_Release(gil_state);
+        // HIP keeps the failure as the thread's last error, which PyTorch
+        // would report on its next kernel launch. Clear it.
+        (void)hipSymbolTable.hipGetLastError();
       }
     }
   }
