@@ -5,8 +5,6 @@ https://github.com/zhixuan-lin/forgetting-transformer/tree/main
 
 from __future__ import annotations
 
-from typing import ClassVar
-
 import torch
 import triton
 import triton.language as tl
@@ -16,9 +14,9 @@ from ptx_gym.kernels.base import TritonPTXKernel
 class ForgettingAttentionICLR2025Forward(TritonPTXKernel):
     """Compute causal softmax attention with cumulative forgetting gates."""
 
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
-        "block_m": (16, 32, 64, 128),
-        "block_n": (16, 32, 64, 128),
+    tuning_options = {
+        "block_m": (16, 32, 64, 128, 256),
+        "block_n": (16, 32, 64, 128, 256),
         "num_warps": (4, 8, 16),
         "num_stages": (2, 3, 4),
     }
@@ -341,7 +339,7 @@ class ForgettingAttentionICLR2025Forward(TritonPTXKernel):
 class ForgettingAttentionICLR2025Backward(TritonPTXKernel):
     """Compute the query gradient of causal Forgetting Attention."""
 
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
+    tuning_options = {
         "block_m": (16, 32, 64, 128),
         "block_n": (16, 32, 64, 128),
         "num_warps": (4, 8, 16),

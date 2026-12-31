@@ -1,5 +1,3 @@
-from typing import ClassVar
-
 import torch
 import triton.language as tl
 from ptx_gym.kernels.base import TritonPTXKernel
@@ -7,7 +5,7 @@ from ptx_gym.kernels.common.float8 import Float8KernelMixin
 
 
 class RoPEFloat16Kernel(TritonPTXKernel):
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {"num_warps": (4, 8, 16)}
+    tuning_options = {"num_warps": (4, 8, 16)}
 
     def __init__(self, *, ptx=None):
         self.batch_size = 256

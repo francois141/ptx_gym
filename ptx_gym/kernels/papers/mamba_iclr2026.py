@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import ClassVar
-
 import torch
 import triton.language as tl
 from torch.nn import functional
@@ -25,7 +23,7 @@ def _rotate_torch(values, angles):
 class MambaICLR2026Forward(TritonPTXKernel):
     """Mamba-3 SISO prefill with full trapezoidal state passing."""
 
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
+    tuning_options = {
         "num_warps": (2, 4, 8),
         "num_stages": (1, 2, 3),
         "maxnreg": (None, 128, 256),
@@ -814,7 +812,7 @@ class MambaICLR2026Forward(TritonPTXKernel):
 class MambaICLR2026Step(TritonPTXKernel):
     """One-token Mamba-3 SISO decode recurrence."""
 
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {
+    tuning_options = {
         "num_warps": (2, 4, 8),
         "num_stages": (1, 2, 3),
     }

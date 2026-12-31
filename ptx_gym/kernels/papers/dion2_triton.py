@@ -5,8 +5,6 @@ https://github.com/microsoft/dion/blob/main/dion/dion2_triton.py
 
 from __future__ import annotations
 
-from typing import ClassVar
-
 import torch
 import triton
 import triton.language as tl
@@ -30,7 +28,11 @@ def _build_index_map(indices: torch.Tensor, full_dim: int) -> torch.Tensor:
 class Dion2TritonPostOrthogonalize(TritonPTXKernel):
     """Fuse Dion2 weight decay with a selective row or column update."""
 
-    tuning_options: ClassVar[dict[str, tuple[int, ...]]] = {}
+    tuning_options = {
+        "block_m": (16, 32, 64),
+        "block_n": (32, 64, 128),
+        "num_warps": (2, 4, 8),
+    }
 
     def __init__(self, *, ptx=None, select_dim: int = -2):
         if select_dim not in (-2, -1):
