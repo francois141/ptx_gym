@@ -4,7 +4,7 @@
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 if hasattr(tl, "make_tensor_descriptor"):
     _make_tensor_descriptor = tl.make_tensor_descriptor
@@ -23,7 +23,7 @@ def _supports_tma(device):
     )
 
 
-class FracChunkReadoutForward(TritonPTXKernel):
+class FracChunkReadoutForward(TritonAssemblyKernel):
     """Combine the incoming state and causal within-chunk contributions."""
 
     # The scan folds the head index into the batch dimension.

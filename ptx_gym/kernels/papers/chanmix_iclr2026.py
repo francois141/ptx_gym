@@ -8,7 +8,7 @@ from __future__ import annotations
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
 def _cache_layout(channel_store_bits, device):
@@ -71,7 +71,7 @@ def _cache_layout(channel_store_bits, device):
     }
 
 
-class ChanMixICLR2026SetCache(TritonPTXKernel):
+class ChanMixICLR2026SetCache(TritonAssemblyKernel):
     """Pack ChanMix's already-quantized mixed-bit KV-cache values into bytes."""
 
     tuning_options = {
@@ -303,7 +303,7 @@ class ChanMixICLR2026SetCache(TritonPTXKernel):
         return packed
 
 
-class ChanMixICLR2026GetCache(TritonPTXKernel):
+class ChanMixICLR2026GetCache(TritonAssemblyKernel):
     """Unpack and dequantize ChanMix's mixed-bit KV cache."""
 
     tuning_options = {

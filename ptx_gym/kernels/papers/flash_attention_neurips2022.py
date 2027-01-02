@@ -7,10 +7,10 @@ from typing import ClassVar
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
-class FlashAttentionNeurIPS2022Forward(TritonPTXKernel):
+class FlashAttentionNeurIPS2022Forward(TritonAssemblyKernel):
     """Tiled online-softmax attention following the original FlashAttention kernel."""
 
     verification_tolerance: ClassVar[float] = 1e-2
@@ -259,7 +259,7 @@ class FlashAttentionNeurIPS2022Forward(TritonPTXKernel):
         )
 
 
-class FlashAttentionNeurIPS2022Backward(TritonPTXKernel):
+class FlashAttentionNeurIPS2022Backward(TritonAssemblyKernel):
     """Tiled query gradient paired with the original FlashAttention forward pass."""
 
     verification_tolerance: ClassVar[float] = 1e-1

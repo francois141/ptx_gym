@@ -5,10 +5,10 @@ from __future__ import annotations
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
-class Mamba2ChunkScanForward(TritonPTXKernel):
+class Mamba2ChunkScanForward(TritonAssemblyKernel):
     """Run Mamba-2's chunk scan with state, residual, and gate paths."""
 
     tuning_options = {

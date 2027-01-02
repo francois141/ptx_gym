@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ptx_gym.evaluation.compilation_result import CompilationResult, format_output
 from ptx_gym.evaluation.types import Payload
-from ptx_gym.helpers.environment import get_ptx_system_config, get_ptxas_path
+from ptx_gym.helpers.environment import get_ptxas_path, get_target_config
 
 
 def compile_ptx(payload: Payload) -> CompilationResult:
@@ -14,7 +14,7 @@ def compile_ptx(payload: Payload) -> CompilationResult:
     if not isinstance(payload, Payload):
         raise TypeError("payload must be a Payload instance.")
 
-    _, target, _ = get_ptx_system_config()
+    _, target, _ = get_target_config()
     ptxas_path = get_ptxas_path(target)
     flags = [f"-arch={target}", "-v", "--warning-as-error", "-o"]
 
@@ -26,7 +26,7 @@ def compile_ptx(payload: Payload) -> CompilationResult:
     ) -> CompilationResult:
         return CompilationResult(
             compiles=False,
-            sm=target,
+            target=target,
             command=command,
             flags=flags,
             returncode=returncode,
@@ -89,7 +89,7 @@ def compile_ptx(payload: Payload) -> CompilationResult:
 
     return CompilationResult(
         compiles=success,
-        sm=target,
+        target=target,
         command=command,
         flags=flags,
         returncode=completed.returncode,

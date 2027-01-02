@@ -3,10 +3,10 @@
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
-class RandomKernel1(TritonPTXKernel):
+class RandomKernel1(TritonAssemblyKernel):
     tuning_options = {}
     """Mix three integer vectors through a branchy integer expression."""
 

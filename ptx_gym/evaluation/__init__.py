@@ -1,4 +1,4 @@
-"""Evaluation API for Triton PTX candidates."""
+"""Evaluation API for PTX and AMDGCN candidates."""
 
 from importlib import import_module
 
@@ -12,7 +12,7 @@ _EXPORTS = {
     "NCUResult": "ptx_gym.evaluation.ptx.ncu",
     "Payload": "ptx_gym.evaluation.types",
     "Timing": "ptx_gym.evaluation.types",
-    "TritonPTXCandidateEvaluator": "ptx_gym.evaluation.evaluate",
+    "TritonAssemblyCandidateEvaluator": "ptx_gym.evaluation.evaluate",
     "benchmark_operator": "ptx_gym.evaluation.evaluate",
     "compile": "ptx_gym.evaluation.compilation",
     "compile_amdgcn": "ptx_gym.evaluation.amd.compilation",

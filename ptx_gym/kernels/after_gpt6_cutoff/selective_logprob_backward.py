@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import torch
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 LOG2_E = tl.constexpr(1.4426950408889634)
 
 
-class LigerSelectiveLogprobBackward(TritonPTXKernel):
+class LigerSelectiveLogprobBackward(TritonAssemblyKernel):
     """Overwrite logits in place with the gradient of the selected logprobs."""
 
     tuning_options = {

@@ -1,4 +1,4 @@
-"""Flask web server exposing the serializable Triton PTX API over HTTP.
+"""Flask web server exposing the PTX Gym API over HTTP.
 
 Run it with::
 
@@ -96,10 +96,10 @@ def create_app() -> Flask:
     # The three endpoints below compile/launch kernels on the GPU, so they run
     # under _GPU_LOCK; the metadata endpoints above do not touch the GPU.
 
-    @app.post("/dump_kernel_ptx")
+    @app.post("/dump_kernel_assembly")
     def _dump_kernel_assembly():
         kernel_id = _required(_body(), "kernel_id")
-        return jsonify(ptx=_run_on_gpu(dump_kernel_assembly, kernel_id))
+        return jsonify(assembly=_run_on_gpu(dump_kernel_assembly, kernel_id))
 
     @app.post("/get_kernel_data")
     def _get_kernel_data():

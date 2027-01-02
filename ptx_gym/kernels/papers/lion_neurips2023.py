@@ -8,10 +8,10 @@ from __future__ import annotations
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
-class LionNeurIPS2023Optimizer(TritonPTXKernel):
+class LionNeurIPS2023Optimizer(TritonAssemblyKernel):
     """Apply one fused Lion parameter and momentum update."""
 
     tuning_options = {

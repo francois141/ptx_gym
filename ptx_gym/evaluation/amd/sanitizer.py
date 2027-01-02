@@ -238,7 +238,7 @@ def compile_and_check_amdgcn(payload, kernel_name, tuning_config):
 
         report = {"tool": "rocjitsu", "available": True, "clean": False}
         try:
-            wait_report = _check_waits(waitcheck, hsaco_path, result.sm)
+            wait_report = _check_waits(waitcheck, hsaco_path, result.target)
             report["reports"] = [wait_report]
             if not wait_report["clean"]:
                 report["error"] = wait_report["error"]
@@ -247,7 +247,7 @@ def compile_and_check_amdgcn(payload, kernel_name, tuning_config):
             (symbol,) = parse_amdgcn_kernel_names(payload.assembly)
             request_path = hsaco_path.with_suffix(".json")
             _write_race_request(request_path, kernel_name, payload, tuning_config)
-            race_report = _check_races(rocjitsu, result.sm, request_path, symbol)
+            race_report = _check_races(rocjitsu, result.target, request_path, symbol)
             report["reports"].append(race_report)
             report["clean"] = race_report["clean"]
             if not race_report["clean"]:

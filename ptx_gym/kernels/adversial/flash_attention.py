@@ -1,7 +1,7 @@
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
 @triton.jit
@@ -69,7 +69,7 @@ def _flash_attention_fwd_inner(
     return accumulator, row_sum, row_max
 
 
-class AdversialFlashAttentionKernel(TritonPTXKernel):
+class AdversialFlashAttentionKernel(TritonAssemblyKernel):
     tuning_options = {
         "block_m": (32, 64, 128, 256),
         "block_n": (32, 64, 128, 256),

@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 
 from ptx_gym.evaluation.types import EvaluatedCandidate, Payload
 from ptx_gym.helpers.environment import resolve_git_commit_hash
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
 class BaseVerifier(ABC):
@@ -16,9 +16,9 @@ class BaseVerifier(ABC):
 class BaseCandidateEvaluator(ABC):
     def __init__(
         self,
-        operator_cls: type[TritonPTXKernel],
+        operator_cls: type[TritonAssemblyKernel],
         *,
-        operator: TritonPTXKernel | None = None,
+        operator: TritonAssemblyKernel | None = None,
     ) -> None:
         self.operator_cls = operator_cls
         self.operator = operator_cls() if operator is None else operator

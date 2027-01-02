@@ -8,10 +8,10 @@ from __future__ import annotations
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
-class SageAttentionICLR2025(TritonPTXKernel):
+class SageAttentionICLR2025(TritonAssemblyKernel):
     """GQA attention with INT8 Q/K and one dequantization scale per block."""
 
     verification_tolerance = 1e-2

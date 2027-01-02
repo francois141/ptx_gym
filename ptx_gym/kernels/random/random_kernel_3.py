@@ -3,10 +3,10 @@
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
-class RandomKernel3(TritonPTXKernel):
+class RandomKernel3(TritonAssemblyKernel):
     tuning_options = {}
     """Mix vectors according to the rulings of an imaginary space court."""
 

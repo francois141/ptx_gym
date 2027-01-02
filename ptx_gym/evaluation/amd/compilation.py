@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ptx_gym.evaluation.compilation_result import CompilationResult, format_output
 from ptx_gym.evaluation.types import Payload
-from ptx_gym.helpers.environment import get_ptx_system_config
+from ptx_gym.helpers.environment import get_target_config
 
 _AMDGCN_SOURCE_NAME = "candidate.amdgcn"
 
@@ -37,7 +37,7 @@ def compile_amdgcn(payload: Payload, *, hsaco_path=None) -> CompilationResult:
     if not isinstance(payload, Payload):
         raise TypeError("payload must be a Payload instance.")
 
-    _, target, _ = get_ptx_system_config()
+    _, target, _ = get_target_config()
 
     with tempfile.TemporaryDirectory(prefix="triton-amdgcn-") as temp_dir:
         temp_path = Path(temp_dir)
@@ -69,7 +69,7 @@ def compile_amdgcn(payload: Payload, *, hsaco_path=None) -> CompilationResult:
 
     return CompilationResult(
         compiles=success,
-        sm=target,
+        target=target,
         command=command,
         flags=[f"-mcpu={target}"],
         returncode=returncode,

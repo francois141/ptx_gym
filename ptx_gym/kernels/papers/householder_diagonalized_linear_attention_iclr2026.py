@@ -8,10 +8,10 @@ from __future__ import annotations
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
-class HouseholderDiagonalizedLinearAttentionICLR2026Forward(TritonPTXKernel):
+class HouseholderDiagonalizedLinearAttentionICLR2026Forward(TritonAssemblyKernel):
     """Compute HDLA's chunk output from transformed queries and chunk state."""
 
     tuning_options = {
@@ -422,7 +422,7 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Forward(TritonPTXKernel):
         return output.reshape(batch, time, heads, self.value_dim)
 
 
-class HouseholderDiagonalizedLinearAttentionICLR2026Backward(TritonPTXKernel):
+class HouseholderDiagonalizedLinearAttentionICLR2026Backward(TritonAssemblyKernel):
     """Compute HDLA's local A and low-rank-value backward gradients."""
 
     tuning_options = {

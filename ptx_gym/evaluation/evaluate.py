@@ -24,7 +24,7 @@ def benchmark_operator(operator):
     return evaluate_performance(operator, inputs)
 
 
-class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
+class TritonAssemblyCandidateEvaluator(BaseCandidateEvaluator):
     """
     Evaluates PTX and AMDGCN candidates by compiling, checking, and benchmarking.
     """
@@ -35,12 +35,11 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
         *,
         operator=None,
         enable_profiling=True,
-        enable_ncu_report=True,
         enable_sanitizer=True,
     ):
         super().__init__(operator_cls, operator=operator)
         self.amd = is_amd_backend()
-        self.enable_profiling = enable_profiling and (self.amd or enable_ncu_report)
+        self.enable_profiling = enable_profiling
         self.enable_sanitizer = enable_sanitizer
 
         if self.amd:

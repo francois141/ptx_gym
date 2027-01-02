@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 import triton.language as tl
 from torch.nn import functional
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
 def _rotate_torch(values, angles):
@@ -20,7 +20,7 @@ def _rotate_torch(values, angles):
     ).flatten(-2)
 
 
-class MambaICLR2026Forward(TritonPTXKernel):
+class MambaICLR2026Forward(TritonAssemblyKernel):
     """Mamba-3 SISO prefill with full trapezoidal state passing."""
 
     tuning_options = {
@@ -809,7 +809,7 @@ class MambaICLR2026Forward(TritonPTXKernel):
         return output, (state, k_value[:, :, -1])
 
 
-class MambaICLR2026Step(TritonPTXKernel):
+class MambaICLR2026Step(TritonAssemblyKernel):
     """One-token Mamba-3 SISO decode recurrence."""
 
     tuning_options = {
