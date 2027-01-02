@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import subprocess
 
+from ptx_gym.evaluation import compilation
 from ptx_gym.evaluation.base import BaseCandidateEvaluator
-from ptx_gym.evaluation.compilation import compile_ptx
 from ptx_gym.evaluation.ncu import profile_ptx_with_ncu
 from ptx_gym.evaluation.performance import evaluate_ptx_performance
 from ptx_gym.evaluation.sanitizer import diagnose_ptx
@@ -57,7 +57,7 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
 
         launch_payload = payload.to_launch_dict()
 
-        compile_result = compile_ptx(payload)
+        compile_result = compilation.compile(payload)
         compile_output = compile_result.output.strip()
         compile_error = compile_result.error.strip()
         compiles = compile_result.compiles

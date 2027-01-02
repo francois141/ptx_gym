@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from ptx_gym.evaluation import compilation
-from ptx_gym.evaluation.compilation import compile_ptx
+from ptx_gym.evaluation.compilation import AssemblyType
 from ptx_gym.evaluation.types import Payload
 from ptx_gym.helpers import environment
 from ptx_gym.helpers.environment import (
@@ -56,6 +56,7 @@ def test_compile_ptx(monkeypatch: pytest.MonkeyPatch) -> None:
         command: list[str],
         capture_output: bool,
         text: bool,
+        check=False,
     ) -> Completed:
         """Record an assembler command and return a successful result."""
         calls["command"] = command
@@ -69,7 +70,8 @@ def test_compile_ptx(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     monkeypatch.setattr(compilation.subprocess, "run", fake_run)
 
-    result = compile_ptx(Payload(ptx=".version 8.0\n", threads_x=128))
+    payload = Payload(ptx=".version 8.0\n", threads_x=128)
+    result = compilation.compile(payload, AssemblyType.PTX)
 
     assert result.compiles is True
     assert result.sm == "sm_90"
