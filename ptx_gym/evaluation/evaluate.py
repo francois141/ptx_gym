@@ -3,13 +3,15 @@ from __future__ import annotations
 import subprocess
 
 from ptx_gym.evaluation import compilation
+from ptx_gym.evaluation.amd.sanitizer import compile_and_check_amdgcn
 from ptx_gym.evaluation.base import BaseCandidateEvaluator
 from ptx_gym.evaluation.performance import evaluate_performance
 from ptx_gym.evaluation.ptx.ncu import profile_ptx_with_ncu
-from ptx_gym.evaluation.ptx.sanitizer import diagnose_ptx
+from ptx_gym.evaluation.ptx.sanitizer import compile_and_check_ptx
 from ptx_gym.evaluation.ptx.volta import verify_ptx_with_volta, volta_binary
 from ptx_gym.evaluation.types import EvaluatedCandidate, Payload
 from ptx_gym.evaluation.verification import OutputVerifier
+from ptx_gym.helpers.environment import is_amd_backend
 from ptx_gym.helpers.triton import clear_triton_cache
 
 
@@ -26,7 +28,7 @@ def benchmark_operator(operator):
 
 class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
     """
-    Evaluates PTX candidates by compiling, checking correctness, and benchmarking.
+    Evaluates PTX and AMDGCN candidates by compiling, checking, and benchmarking.
     """
 
     def __init__(
@@ -39,10 +41,19 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
         enable_volta=False,
     ):
         super().__init__(operator_cls, operator=operator)
-        self.enable_ncu_report = enable_ncu_report
+        self.amd = is_amd_backend()
+        self.enable_ncu_report = enable_ncu_report and not self.amd
         self.enable_sanitizer = enable_sanitizer
         self.enable_volta = enable_volta
+
+        if self.amd:
+            self._compile_and_check = compile_and_check_amdgcn
+        else:
+            self._compile_and_check = compile_and_check_ptx
+
         if enable_volta:
+            if self.amd:
+                raise ValueError("Volta verifies PTX and is not available on AMD GPUs.")
             volta_binary()
             self.operator.volta_arguments()
 
@@ -55,14 +66,18 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
         if not isinstance(payload, Payload):
             raise TypeError("payload must be a Payload instance.")
 
-        launch_payload = payload.to_launch_dict()
+        if self.enable_sanitizer:
+            compile_result, sanitizer_report = self._compile_and_check(
+                payload, self.kernel_name, self.operator.best_config
+            )
+        else:
+            compile_result = compilation.compile(payload)
+            sanitizer_report = {}
 
-        compile_result = compilation.compile(payload)
         compile_output = compile_result.output.strip()
         compile_error = compile_result.error.strip()
-        compiles = compile_result.compiles
 
-        if not compiles:
+        if not compile_result.compiles:
             return EvaluatedCandidate.failed(
                 kernel_name=self.kernel_name,
                 git_commit_hash=self.git_commit_hash,
@@ -72,30 +87,11 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                 compile_output=compile_output,
                 compile_error=compile_error,
             )
-        sanitizer_report = {}
-        if self.enable_sanitizer:
-            try:
-                sanitizer_report = diagnose_ptx(
-                    self.kernel_name,
-                    launch_payload,
-                    sanitizer_tool="all",
-                    tuning_config=self.operator.best_config,
-                )
-            except (OSError, RuntimeError, TypeError, ValueError) as exc:
-                return EvaluatedCandidate.failed(
-                    kernel_name=self.kernel_name,
-                    git_commit_hash=self.git_commit_hash,
-                    compiles=True,
-                    correct=False,
-                    message=(f"Sanitizer check crashed: {type(exc).__name__}: {exc}"),
-                    compile_output=compile_output,
-                    compile_error=compile_error,
-                )
 
         if self.enable_sanitizer and sanitizer_report.get("clean") is not True:
             sanitizer_error = sanitizer_report.get("error")
             input_kwargs = sanitizer_report.get("input_kwargs")
-            message = "Sanitizer check failed"
+            message = sanitizer_report.get("message", "Sanitizer check failed")
             if isinstance(input_kwargs, dict):
                 dimensions = ", ".join(
                     f"{name}={value}" for name, value in sorted(input_kwargs.items())
@@ -114,6 +110,7 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                 sanitizer_report=sanitizer_report,
             )
 
+        launch_payload = payload.to_launch_dict()
         volta_report = {}
         if self.enable_volta:
             try:
