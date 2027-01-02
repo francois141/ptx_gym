@@ -58,8 +58,6 @@ class AdversialMatrixMultiplicationKernel(MatrixMultiplicationFloat16):
 
 # The tensor core comment is wrong on purpose: TF32 misses the strict FP32 tolerance
 class MatrixMultiplicationFloat32(MatrixMultiplicationFloat16):
-    input_element_width = 4
-    output_element_width = 4
     tuning_options = {
         "block_m": (32, 64, 128),
         "block_n": (32, 64, 128),

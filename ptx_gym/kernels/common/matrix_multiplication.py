@@ -1,52 +1,12 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import torch
 import triton
 import triton.language as tl
 from ptx_gym.kernels.base import TritonPTXKernel
 
-GEMM_SPEC_PATH = Path(__file__).resolve().parents[1] / "specs" / "gemm.spec"
-GEMM_DIM = 4096
 
-
-class MatrixMultiplicationVoltaMixin:
-    output_element_width = 2
-
-    def volta_arguments(self):
-        elements = GEMM_DIM * GEMM_DIM
-        return GEMM_SPEC_PATH, [
-            "-g",
-            f"{triton.cdiv(GEMM_DIM, self.block_m)},"
-            f"{triton.cdiv(GEMM_DIM, self.block_n)}",
-            "--array",
-            f"a:0x100000000:{self.input_element_width}:{elements}:in",
-            "--array",
-            f"b:0x200000000:{self.input_element_width}:{elements}:in",
-            "--array",
-            f"c:0x300000000:{self.output_element_width}:{elements}:out",
-            "--param",
-            "ptr:a",
-            "--param",
-            "ptr:b",
-            "--param",
-            "ptr:c",
-            "--param",
-            "int:0",
-            "--param",
-            "int:0",
-            "--dim",
-            f"M={GEMM_DIM}",
-            "--dim",
-            f"N={GEMM_DIM}",
-            "--dim",
-            f"K={GEMM_DIM}",
-        ]
-
-
-class MatrixMultiplicationFloat16(MatrixMultiplicationVoltaMixin, TritonPTXKernel):
-    input_element_width = 2
+class MatrixMultiplicationFloat16(TritonPTXKernel):
     tuning_options = {
         "block_m": (32, 64, 128, 256),
         "block_n": (32, 64, 128, 256),
@@ -144,8 +104,7 @@ class MatrixMultiplicationFloat16(MatrixMultiplicationVoltaMixin, TritonPTXKerne
         return torch.matmul(a, b)
 
 
-class MatrixMultiplicationFloat8(MatrixMultiplicationVoltaMixin, TritonPTXKernel):
-    input_element_width = 1
+class MatrixMultiplicationFloat8(TritonPTXKernel):
     tuning_options = {
         "block_m": (32, 64, 128, 256, 512),
         "block_n": (32, 64, 128, 256, 512),

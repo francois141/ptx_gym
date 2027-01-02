@@ -1,18 +1,13 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import torch
 import triton
 import triton.language as tl
 from ptx_gym.kernels.base import TritonPTXKernel
 from ptx_gym.kernels.common.float8 import Float8KernelMixin
 
-GEMV_SPEC_PATH = Path(__file__).resolve().parents[1] / "specs" / "gemv.spec"
-
 
 class MatrixVectorMultiplicationFloat16Kernel(TritonPTXKernel):
-    input_element_width = 2
     tuning_options = {
         "block_m": (32, 64, 128, 256, 512, 1024),
         "block_k": (32, 64, 128, 256, 512, 1024),
@@ -103,38 +98,10 @@ class MatrixVectorMultiplicationFloat16Kernel(TritonPTXKernel):
         a, x, _ = inputs
         return torch.mv(a, x)
 
-    def volta_arguments(self):
-        elements = self.matrix_rows * self.matrix_cols
-        return GEMV_SPEC_PATH, [
-            "-g",
-            str(triton.cdiv(self.matrix_rows, self.block_m)),
-            "--array",
-            f"a:0x100000000:{self.input_element_width}:{elements}:in",
-            "--array",
-            f"x:0x200000000:{self.input_element_width}:{self.matrix_cols}:in",
-            "--array",
-            f"y:0x300000000:2:{self.matrix_rows}:out",
-            "--param",
-            "ptr:a",
-            "--param",
-            "ptr:x",
-            "--param",
-            "ptr:y",
-            "--param",
-            "int:0",
-            "--param",
-            "int:0",
-            "--dim",
-            f"M={self.matrix_rows}",
-            "--dim",
-            f"K={self.matrix_cols}",
-        ]
-
 
 class MatrixVectorMultiplicationFloat8Kernel(
     Float8KernelMixin, MatrixVectorMultiplicationFloat16Kernel
 ):
-    input_element_width = 1
     autotune_tolerance = 1e-1
     verification_tolerance = 1e-1
 
