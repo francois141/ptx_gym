@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from ptx_gym.evaluation import compilation
+from ptx_gym.evaluation.amd.rocprof import profile_amdgcn
 from ptx_gym.evaluation.amd.sanitizer import compile_and_check_amdgcn
 from ptx_gym.evaluation.base import BaseCandidateEvaluator
 from ptx_gym.evaluation.performance import evaluate_performance
-from ptx_gym.evaluation.ptx.ncu import profile_ptx_with_ncu
+from ptx_gym.evaluation.ptx.ncu import profile_ptx
 from ptx_gym.evaluation.ptx.sanitizer import compile_and_check_ptx
 from ptx_gym.evaluation.types import EvaluatedCandidate, Payload
 from ptx_gym.evaluation.verification import OutputVerifier
@@ -33,18 +34,29 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
         operator_cls,
         *,
         operator=None,
+        enable_profiling=True,
         enable_ncu_report=True,
         enable_sanitizer=True,
     ):
         super().__init__(operator_cls, operator=operator)
         self.amd = is_amd_backend()
-        self.enable_ncu_report = enable_ncu_report and not self.amd
+        self.enable_profiling = enable_profiling and (self.amd or enable_ncu_report)
         self.enable_sanitizer = enable_sanitizer
 
         if self.amd:
             self._compile_and_check = compile_and_check_amdgcn
+            self._profiler = profile_amdgcn
         else:
             self._compile_and_check = compile_and_check_ptx
+            self._profiler = profile_ptx
+
+    def _profile(self, payload):
+        if not self.enable_profiling:
+            return {}
+
+        return self._profiler(
+            self.kernel_name, payload, tuning_config=self.operator.best_config
+        )
 
     def evaluate(
         self,
@@ -141,14 +153,6 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
             if candidate_timing is None:
                 raise RuntimeError("Candidate timing metrics were not produced.")
 
-            ncu_report = {}
-            if self.enable_ncu_report:
-                ncu_report = profile_ptx_with_ncu(
-                    self.kernel_name,
-                    payload,
-                    tuning_config=self.operator.best_config,
-                ).to_dict()
-
             return EvaluatedCandidate(
                 kernel_name=self.kernel_name,
                 git_commit_hash=self.git_commit_hash,
@@ -170,7 +174,7 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                 speedup_vs_triton=metrics["speedup_vs_triton"],
                 compile_output=compile_output,
                 compile_error=compile_error,
-                ncu_report=ncu_report,
+                profiler_report=self._profile(payload),
                 sanitizer_report=sanitizer_report,
                 verifier_report=verifier_report,
             )

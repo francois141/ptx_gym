@@ -18,6 +18,7 @@ _EXPORTS = {
     "compile_amdgcn": "ptx_gym.evaluation.amd.compilation",
     "compile_ptx": "ptx_gym.evaluation.ptx.compilation",
     "diagnose_ptx": "ptx_gym.evaluation.ptx.sanitizer",
+    "profile_amdgcn": "ptx_gym.evaluation.amd.rocprof",
     "profile_ptx_with_ncu": "ptx_gym.evaluation.ptx.ncu",
     "run_candidate": "ptx_gym.evaluation.run_candidate",
     "evaluate_performance": "ptx_gym.evaluation.performance",

@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import argparse
 from collections.abc import Mapping
+from pathlib import Path
 
+import orjson
 import torch
 
-from ptx_gym.evaluation.types import Payload, is_valid_tuning_config
+from ptx_gym.evaluation.types import Payload
+from ptx_gym.helpers.kernels import is_valid_tuning_config
 from ptx_gym.kernels import resolve_kernel
 
 
@@ -48,3 +52,26 @@ def run_candidate(
     inputs = operator.get_random_input(**(dict(input_kwargs) if input_kwargs else {}))
     operator.forward_triton(inputs, use_candidate=True)
     torch.cuda.synchronize()
+
+
+def run_profile_request(profiler, request_path):
+    request = orjson.loads(request_path.read_bytes())
+    if not isinstance(request, dict):
+        raise TypeError(f"{profiler} request must be a JSON object.")
+
+    kernel_name = request.get("kernel_name")
+    candidate = request.get("candidate")
+    if not isinstance(kernel_name, str):
+        raise TypeError(f"{profiler} request kernel_name must be a string.")
+    if not isinstance(candidate, dict):
+        raise TypeError(f"{profiler} request candidate must be a JSON object.")
+
+    run_candidate(kernel_name, candidate)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Launch one kernel for profiling.")
+    parser.add_argument("profiler", choices=("Nsight Compute", "rocprofv3"))
+    parser.add_argument("request_path", type=Path)
+    arguments = parser.parse_args()
+    run_profile_request(arguments.profiler, arguments.request_path)

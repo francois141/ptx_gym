@@ -10,12 +10,15 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass, replace
 from io import StringIO
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 import orjson
 
-from ptx_gym.evaluation.types import Payload, is_valid_tuning_config
+from ptx_gym.helpers.kernels import is_valid_tuning_config
+
+if TYPE_CHECKING:
+    from ptx_gym.evaluation.types import Payload
 
 NCU_ENV_VAR = "NCU_PATH"
 TMP_FILES_DIR = Path(__file__).resolve().parents[3] / "tmp_files"
@@ -647,6 +650,15 @@ class NCUResult:
         }
 
 
+def trim_ncu_report(report, *, for_llm=False):
+    if report.get("tool") != "ncu":
+        return
+
+    report.pop("source_report", None)
+    if for_llm:
+        report.pop("metrics", None)
+
+
 def profile_ptx_with_ncu(
     kernel_name: str,
     payload: Payload,
@@ -734,7 +746,8 @@ def profile_ptx_with_ncu(
                     "--force-overwrite",
                     sys.executable,
                     "-m",
-                    "ptx_gym.evaluation.ncu_runner",
+                    "ptx_gym.evaluation.run_candidate",
+                    "Nsight Compute",
                     str(request_path),
                 ],
                 capture_output=True,
@@ -802,3 +815,8 @@ def profile_ptx_with_ncu(
         )
     finally:
         shutil.rmtree(request_dir)
+
+
+def profile_ptx(kernel_name, payload, tuning_config):
+    result = profile_ptx_with_ncu(kernel_name, payload, tuning_config=tuning_config)
+    return {"tool": "ncu", **result.to_dict()}

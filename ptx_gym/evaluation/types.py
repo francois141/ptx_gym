@@ -2,25 +2,16 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
+from ptx_gym.evaluation.ptx.ncu import trim_ncu_report
 from ptx_gym.evaluation.ptx.validation import validate_thread_dimensions
 from ptx_gym.helpers.environment import is_amd_backend
 from ptx_gym.helpers.kernels import get_assembly_code
 
 MAX_THREADS_PER_CTA = 1024
-
-
-def is_valid_tuning_config(config: Mapping[object, object]) -> bool:
-    """Return whether a tuning config contains supported scalar values."""
-    return all(
-        isinstance(name, str)
-        and (isinstance(value, bool) or (isinstance(value, int) and value > 0))
-        for name, value in config.items()
-    )
 
 
 @dataclass(frozen=True)
@@ -164,7 +155,7 @@ class EvaluatedCandidate:
     compile_output: str = field(default="", compare=False)
     compile_error: str = field(default="", compare=False)
     timing_error: str = field(default="", compare=False)
-    ncu_report: dict[str, Any] = field(default_factory=dict, compare=False)
+    profiler_report: dict[str, Any] = field(default_factory=dict, compare=False)
     sanitizer_report: dict[str, object] = field(default_factory=dict, compare=False)
     verifier_report: dict[str, Any] = field(default_factory=dict, compare=False)
 
@@ -183,7 +174,7 @@ class EvaluatedCandidate:
         compile_output: str = "",
         compile_error: str = "",
         timing_error: str = "",
-        ncu_report: dict[str, Any] | None = None,
+        profiler_report: dict[str, Any] | None = None,
         sanitizer_report: dict[str, object] | None = None,
         verifier_report: dict[str, Any] | None = None,
     ) -> EvaluatedCandidate:
@@ -209,7 +200,7 @@ class EvaluatedCandidate:
             compile_output=compile_output,
             compile_error=compile_error,
             timing_error=timing_error,
-            ncu_report=ncu_report or {},
+            profiler_report=profiler_report or {},
             sanitizer_report=sanitizer_report or {},
             verifier_report=verifier_report or {},
         )
@@ -266,9 +257,7 @@ class EvaluatedCandidate:
 
     def to_json(self, indent: int = 2) -> str:
         data = self.to_dict()
-        ncu_report = data.get("ncu_report")
-        if isinstance(ncu_report, dict):
-            ncu_report.pop("source_report", None)
+        trim_ncu_report(data["profiler_report"])
         return json.dumps(
             _json_safe(data),
             indent=indent,
@@ -292,19 +281,7 @@ class EvaluatedCandidate:
                 data.pop("sanitizer_report", None)
             data.pop("verifier_report", None)
 
-        ncu_report = data.pop("ncu_report", {})
-        if isinstance(ncu_report, dict):
-            for section in ("derived", "summary"):
-                if ncu_report.get(section):
-                    data[section] = ncu_report[section]
-
-            ncu_status = {
-                key: ncu_report[key]
-                for key in ("available", "return_code", "error")
-                if ncu_report.get(key) not in (None, "", 0, True)
-            }
-            if ncu_status:
-                data["ncu_report"] = ncu_status
+        trim_ncu_report(data["profiler_report"], for_llm=True)
 
         if ncu_line_by_line:
             data["ncu_line_by_line"] = ncu_line_by_line
