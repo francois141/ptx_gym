@@ -40,7 +40,7 @@ def assemble_amdgcn(assembly: str, arch: str) -> bytes:
 def _main() -> int:
     if len(sys.argv) != 4:
         LOGGER.error(
-            "usage: python -m ptx_gym.evaluation.amd_assembler "
+            "usage: python -m ptx_gym.evaluation.amd.assembler "
             "<kernel.amdgcn> <kernel.hsaco> <arch>"
         )
         return 2

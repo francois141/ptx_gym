@@ -6,6 +6,7 @@ import pytest
 
 from ptx_gym.evaluation import compilation
 from ptx_gym.evaluation.compilation import AssemblyType
+from ptx_gym.evaluation.ptx import compilation as ptx_compilation
 from ptx_gym.evaluation.types import Payload
 from ptx_gym.helpers import environment
 from ptx_gym.helpers.environment import (
@@ -63,12 +64,12 @@ def test_compile_ptx(monkeypatch: pytest.MonkeyPatch) -> None:
         return Completed()
 
     monkeypatch.setattr(
-        compilation, "get_ptx_system_config", lambda: ("8.7", "sm_90", 64)
+        ptx_compilation, "get_ptx_system_config", lambda: ("8.7", "sm_90", 64)
     )
     monkeypatch.setattr(
-        compilation, "get_ptxas_path", lambda target=None: Path("/fake/ptxas")
+        ptx_compilation, "get_ptxas_path", lambda target=None: Path("/fake/ptxas")
     )
-    monkeypatch.setattr(compilation.subprocess, "run", fake_run)
+    monkeypatch.setattr(ptx_compilation.subprocess, "run", fake_run)
 
     payload = Payload(ptx=".version 8.0\n", threads_x=128)
     result = compilation.compile(payload, AssemblyType.PTX)

@@ -31,11 +31,13 @@ def test_extracted_ptx_can_be_injected_and_matches_triton_output(
     inputs = kernel.get_random_input()
 
     _, compiled_kernel = kernel.forward_triton(inputs)
-    ptx = extract_ptx(compiled_kernel)
+    assembly = extract_ptx(compiled_kernel)
 
-    assert ptx is not None
-    assert (".amdhsa_kernel" if is_amd_backend() else ".entry") in ptx
+    assert assembly is not None
+    assert (".amdhsa_kernel" if is_amd_backend() else ".entry") in assembly
 
     # The grid must use the tile sizes that were compiled into the extracted PTX.
-    ptx_kernel = kernel_cls(ptx={"ptx": ptx, "tuning_config": kernel.best_config})
-    assert verifier.verify(ptx_kernel)
+    candidate = kernel_cls(
+        assembly={"ptx": assembly, "tuning_config": kernel.best_config}
+    )
+    assert verifier.verify(candidate)

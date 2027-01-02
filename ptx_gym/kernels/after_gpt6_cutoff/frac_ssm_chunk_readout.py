@@ -38,10 +38,10 @@ class FracChunkReadoutForward(TritonPTXKernel):
         "num_stages": (2, 3, 4),
     }
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.block_size_m, self.block_size_n, self.block_size_k = 64, 64, 32
         self.num_warps, self.num_stages = 4, 3
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -248,7 +248,7 @@ class FracChunkReadoutForward(TritonPTXKernel):
             f"- log_cum_rho_ptr: float32 tensor with shape ({b}, {length}, {m})"
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         u, c, states_acc, W, log_cum_rho = inputs
         chunk_size = self.chunk_size
         b, length = self.batch_size, self.sequence_length
@@ -276,10 +276,10 @@ class FracChunkReadoutForward(TritonPTXKernel):
             self.batch_size,
         )
         use_tma = _supports_tma(u.device) and u.is_contiguous() and W.is_contiguous()
-        launch = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch = self.compiled_candidate if use_candidate else self.compiled_kernel
         kwargs = (
-            self.ptx_launch_kwargs(num_stages=self.num_stages)
-            if ptx
+            self.candidate_launch_kwargs(num_stages=self.num_stages)
+            if use_candidate
             else {"num_warps": self.num_warps, "num_stages": self.num_stages}
         )
         kernel = launch[grid](

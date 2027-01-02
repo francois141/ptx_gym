@@ -18,7 +18,7 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Forward(TritonPTXKernel):
         "num_warps": (1, 2, 4, 8),
     }
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.batch_size = 2
         self.sequence_length = 128
         self.num_heads = 4
@@ -30,7 +30,7 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Forward(TritonPTXKernel):
         self.block_v = 32
         self.num_warps = 4
         self.num_stages = 3
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -318,7 +318,7 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Forward(TritonPTXKernel):
             "a_ak_ptr: [B, T * rank, H, BT]"
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         q, k, a, b, gi, ge = inputs
         batch_size, sequence_length, num_heads, key_dim = q.shape
         block_c = min(16, self.chunk_size)
@@ -349,10 +349,12 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Forward(TritonPTXKernel):
             device=q.device,
             dtype=torch.float32,
         )
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs(num_stages=self.num_stages)
-            if ptx
+            self.candidate_launch_kwargs(num_stages=self.num_stages)
+            if use_candidate
             else {"num_warps": self.num_warps, "num_stages": self.num_stages}
         )
         kernel = launch_kernel[
@@ -427,7 +429,7 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Backward(TritonPTXKernel):
         "num_warps": (1, 2, 4, 8),
     }
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.batch_size = 2
         self.sequence_length = 128
         self.num_heads = 4
@@ -438,7 +440,7 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Backward(TritonPTXKernel):
         self.scale = 0.125
         self.num_warps = 4
         self.num_stages = 3
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -761,7 +763,7 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Backward(TritonPTXKernel):
             "and d_value_new [B, T * rank, H, V]"
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         (
             q,
             k,
@@ -787,10 +789,12 @@ class HouseholderDiagonalizedLinearAttentionICLR2026Backward(TritonPTXKernel):
         d_b = torch.empty_like(b)
         d_gk = torch.empty_like(gi, dtype=torch.float32)
         d_gk_offset = torch.empty_like(gi, dtype=torch.float32)
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs()
-            if ptx
+            self.candidate_launch_kwargs()
+            if use_candidate
             else {"num_warps": self.num_warps, "num_stages": self.num_stages}
         )
         kernel = launch_kernel[

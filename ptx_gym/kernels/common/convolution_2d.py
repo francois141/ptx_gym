@@ -21,7 +21,7 @@ class Convolution2DFloat16Kernel(TritonPTXKernel):
         "num_warps": (4, 8, 16),
     }
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.batch_size = 32
         self.input_channels = 64
         self.output_channels = 128
@@ -37,7 +37,7 @@ class Convolution2DFloat16Kernel(TritonPTXKernel):
         self.block_n = 128
         self.block_k = 64
         self.num_warps = 8
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -140,7 +140,7 @@ class Convolution2DFloat16Kernel(TritonPTXKernel):
             "- output_ptr: float16 tensor with shape (32, 128, 54, 54)"
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         x, weight, output = inputs
 
         def grid(meta):
@@ -149,9 +149,13 @@ class Convolution2DFloat16Kernel(TritonPTXKernel):
                 triton.cdiv(self.output_channels, meta["BLOCK_N"]),
             )
 
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs() if ptx else {"num_warps": self.num_warps}
+            self.candidate_launch_kwargs()
+            if use_candidate
+            else {"num_warps": self.num_warps}
         )
         kernel = launch_kernel[grid](
             x,

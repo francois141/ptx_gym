@@ -26,13 +26,13 @@ class FlashAttentionNeurIPS2022Forward(TritonPTXKernel):
         "num_stages": (2, 3, 4),
     }
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.batch_size, self.num_heads = 64, 64
         self.sequence_length, self.head_dim = 128, 64
         self.block_m, self.block_n = 32, 32
         self.num_warps, self.num_stages = 4, 3
         self.scale = self.head_dim**-0.5
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -190,7 +190,7 @@ class FlashAttentionNeurIPS2022Forward(TritonPTXKernel):
     def get_shape_information(self):
         return "- q/k/v/output: [B, H, T, D]; lse: [B, H, T]"
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         q, k, v = inputs
         output, lse = (
             torch.empty_like(q),
@@ -205,10 +205,10 @@ class FlashAttentionNeurIPS2022Forward(TritonPTXKernel):
             device=q.device,
             dtype=torch.float32,
         )
-        launch = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch = self.compiled_candidate if use_candidate else self.compiled_kernel
         kwargs = (
-            self.ptx_launch_kwargs(num_stages=self.num_stages)
-            if ptx
+            self.candidate_launch_kwargs(num_stages=self.num_stages)
+            if use_candidate
             else {"num_warps": self.num_warps, "num_stages": self.num_stages}
         )
         compiled = launch[
@@ -320,13 +320,13 @@ class FlashAttentionNeurIPS2022Backward(TritonPTXKernel):
         "num_stages": (2, 3, 4),
     }
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.batch_size, self.num_heads = 64, 64
         self.sequence_length, self.head_dim = 128, 64
         self.block_m, self.block_n = 32, 32
         self.num_warps, self.num_stages = 4, 3
         self.scale = self.head_dim**-0.5
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -463,7 +463,7 @@ class FlashAttentionNeurIPS2022Backward(TritonPTXKernel):
     def get_shape_information(self):
         return "- q/k/v/output/output_gradient: [B, H, T, D]; lse/query_gradient: [B, H, T] and [B, H, T, D]"
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         q, k, v, output, output_gradient, lse = inputs
         dq = torch.zeros_like(q)
         dk = torch.empty_like(k)
@@ -473,10 +473,10 @@ class FlashAttentionNeurIPS2022Backward(TritonPTXKernel):
         seqlen_q, seqlen_k = q.shape[-2], k.shape[-2]
         headdim = q.shape[-1]
         seqlen_q_rounded = triton.cdiv(seqlen_q, self.block_m) * self.block_m
-        launch = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch = self.compiled_candidate if use_candidate else self.compiled_kernel
         kwargs = (
-            self.ptx_launch_kwargs(num_stages=self.num_stages)
-            if ptx
+            self.candidate_launch_kwargs(num_stages=self.num_stages)
+            if use_candidate
             else {"num_warps": self.num_warps, "num_stages": self.num_stages}
         )
         compiled = launch[(1, self.batch_size * self.num_heads)](

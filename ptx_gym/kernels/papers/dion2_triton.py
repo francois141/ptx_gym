@@ -34,7 +34,7 @@ class Dion2TritonPostOrthogonalize(TritonPTXKernel):
         "num_warps": (2, 4, 8),
     }
 
-    def __init__(self, *, ptx=None, select_dim: int = -2):
+    def __init__(self, *, assembly=None, select_dim: int = -2):
         if select_dim not in (-2, -1):
             raise ValueError(f"select_dim must be -2 or -1, got {select_dim}")
         self.batch_size = 16
@@ -46,7 +46,7 @@ class Dion2TritonPostOrthogonalize(TritonPTXKernel):
         self.block_m = 1 if self.select_rows else 64
         self.block_n = 256 if self.select_rows else 64
         self.num_warps = 4
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -179,16 +179,20 @@ class Dion2TritonPostOrthogonalize(TritonPTXKernel):
             "- a_ptr, b_ptr: scalar float32 tensors"
         )
 
-    def forward_triton(self, inputs, ptx: bool = False):
+    def forward_triton(self, inputs, use_candidate: bool = False):
         x, u, indices, base_lr, adjusted_lr, weight_decay = inputs
         x = x.clone()
         selected_dim = x.shape[-2] if self.select_rows else x.shape[-1]
         index_map = _build_index_map(indices, selected_dim)
         a = (1 - base_lr * weight_decay).to(torch.float32)
         b = adjusted_lr.to(torch.float32)
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs() if ptx else {"num_warps": self.num_warps}
+            self.candidate_launch_kwargs()
+            if use_candidate
+            else {"num_warps": self.num_warps}
         )
         grid = lambda meta: (
             x.shape[0]

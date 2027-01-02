@@ -7,12 +7,12 @@ from ptx_gym.kernels.common.matrix_multiplication import (
 
 # The -= tl.dot is wrong on purpose
 class AdversialMatrixMultiplicationKernel(MatrixMultiplicationFloat16):
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.block_m = 128
         self.block_n = 128
         self.block_k = 32
         self.num_warps = 4
-        self.init_compiled_kernels(ptx=ptx, autotune=False)
+        self.init_compiled_kernels(assembly=assembly, autotune=False)
 
 
     @staticmethod

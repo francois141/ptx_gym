@@ -4,7 +4,7 @@ import torch
 
 from ptx_gym.evaluation.base import BaseVerifier
 from ptx_gym.helpers.environment import get_available_video_memory_bytes
-from ptx_gym.helpers.kernels import has_ptx_code
+from ptx_gym.helpers.kernels import has_assembly_code
 from ptx_gym.helpers.serialization import dump_nested, tensor_bytes
 
 
@@ -228,7 +228,7 @@ class OutputVerifier(BaseVerifier):
         }
 
     def verify(self, op) -> bool:
-        assert has_ptx_code(getattr(op, "ptx", None))
+        assert has_assembly_code(getattr(op, "assembly", None))
 
         random.seed(self.seed)
         torch.manual_seed(self.seed)
@@ -242,15 +242,17 @@ class OutputVerifier(BaseVerifier):
             self._assert_input_limits(inputs)
 
             triton_out, _ = op.forward_triton(self._clone_inputs(inputs))
-            ptx_out, _ = op.forward_triton(self._clone_inputs(inputs), ptx=True)
+            candidate_out, _ = op.forward_triton(
+                self._clone_inputs(inputs), use_candidate=True
+            )
 
             if torch.cuda.is_available():
                 torch.cuda.synchronize()
 
-            if not self._same(ptx_out, triton_out):
+            if not self._same(candidate_out, triton_out):
                 self.last_report = self._failure_report(
                     iteration,
-                    ptx_out,
+                    candidate_out,
                     triton_out,
                     baseline_name="triton",
                 )

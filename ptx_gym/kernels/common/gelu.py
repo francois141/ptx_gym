@@ -11,12 +11,12 @@ class GELUFloat16Kernel(TritonPTXKernel):
         "num_warps": (4, 8, 16),
     }
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.block_size = 1024
         self.size = 4096
         self.batch_size = 256
         self.num_warps = 4
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(x_ptr, output_ptr, n_elements: tl.constexpr, BLOCK_SIZE: tl.constexpr):
@@ -37,11 +37,15 @@ class GELUFloat16Kernel(TritonPTXKernel):
             f"- output_ptr: float16 tensor with shape ({self.batch_size}, {self.size})"
         )
 
-    def forward_triton(self, x, ptx=False):
+    def forward_triton(self, x, use_candidate=False):
         output = torch.empty_like(x)
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs() if ptx else {"num_warps": self.num_warps}
+            self.candidate_launch_kwargs()
+            if use_candidate
+            else {"num_warps": self.num_warps}
         )
         kernel = launch_kernel[(triton.cdiv(x.numel(), self.block_size),)](
             x, output, x.numel(), BLOCK_SIZE=self.block_size, **launch_kwargs
@@ -62,11 +66,15 @@ class GELUFloat8Kernel(Float8KernelMixin, GELUFloat16Kernel):
     def get_shape_information(self) -> str:
         return super().get_shape_information().replace("float16", "float8_e4m3fn", 1)
 
-    def forward_triton(self, x, ptx=False):
+    def forward_triton(self, x, use_candidate=False):
         output = torch.empty_like(x, dtype=torch.float16)
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs() if ptx else {"num_warps": self.num_warps}
+            self.candidate_launch_kwargs()
+            if use_candidate
+            else {"num_warps": self.num_warps}
         )
         kernel = launch_kernel[(triton.cdiv(x.numel(), self.block_size),)](
             x, output, x.numel(), BLOCK_SIZE=self.block_size, **launch_kwargs

@@ -21,13 +21,13 @@ class Mamba2ChunkScanForward(TritonPTXKernel):
     
     verification_tolerance = 3e-2
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.batch_size, self.sequence_length = 4, 2048
         self.num_heads, self.num_groups = 8, 2
         self.head_dim, self.state_dim, self.chunk_size = 128, 32, 128
         self.block_size_m, self.block_size_n, self.block_size_k = 64, 64, 32
         self.num_warps, self.num_stages = 4, 4
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -188,15 +188,15 @@ class Mamba2ChunkScanForward(TritonPTXKernel):
     def get_shape_information(self) -> str:
         return "- Mamba-2 chunk scan tensors: cb, x, z, dt, dA, C, states, D, seq_idx"
 
-    def forward_triton(self, inputs, ptx: bool = False):
+    def forward_triton(self, inputs, use_candidate: bool = False):
         cb, x, z, dt, dA, c, states, d, seq_idx = inputs
         batch, seqlen, heads, hdim = x.shape
         chunks, dstate = dt.shape[2], c.shape[-1]
         out, out_x = torch.empty_like(x), torch.empty_like(x)
-        launch = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch = self.compiled_candidate if use_candidate else self.compiled_kernel
         kwargs = (
-            self.ptx_launch_kwargs(num_stages=self.num_stages)
-            if ptx
+            self.candidate_launch_kwargs(num_stages=self.num_stages)
+            if use_candidate
             else {"num_warps": self.num_warps, "num_stages": self.num_stages}
         )
         grid = lambda meta: (

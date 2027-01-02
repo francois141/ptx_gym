@@ -19,7 +19,7 @@ class LionNeurIPS2023Optimizer(TritonPTXKernel):
         "num_warps": (4, 8, 16) if torch.version.hip else (4, 8, 16, 32),
     }
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.num_elements = 1_048_576
         self.learning_rate = 1e-4
         self.weight_decay = 1e-2
@@ -27,7 +27,7 @@ class LionNeurIPS2023Optimizer(TritonPTXKernel):
         self.beta2 = 0.99
         self.block_size = 1024
         self.num_warps = 8
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -92,11 +92,15 @@ class LionNeurIPS2023Optimizer(TritonPTXKernel):
             f"- exp_avg_ptr: float32 tensor with shape ({self.num_elements},)"
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         parameter, gradient, exp_avg = (tensor.clone() for tensor in inputs)
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs() if ptx else {"num_warps": self.num_warps}
+            self.candidate_launch_kwargs()
+            if use_candidate
+            else {"num_warps": self.num_warps}
         )
         grid = lambda meta: (triton.cdiv(parameter.numel(), meta["BLOCK_SIZE"]),)
         kernel = launch_kernel[grid](

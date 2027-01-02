@@ -21,12 +21,12 @@ def disable_autotuning(monkeypatch: pytest.MonkeyPatch) -> None:
     def init_compiled_kernels_without_autotuning(
         self,
         *,
-        ptx,
+        assembly,
         autotune=True,
     ):
         return original_init_compiled_kernels(
             self,
-            ptx=ptx,
+            assembly=assembly,
             autotune=False,
         )
 

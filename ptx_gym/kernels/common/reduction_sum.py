@@ -11,12 +11,12 @@ class ReductionSumFloat16Kernel(TritonPTXKernel):
         "num_warps": (4, 8, 16),
     }
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.size = 4096
         self.batch_size = 256
         self.block_size = 1024
         self.num_warps = 8
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(x_ptr, output_ptr, BLOCK_SIZE: tl.constexpr):
@@ -36,11 +36,15 @@ class ReductionSumFloat16Kernel(TritonPTXKernel):
             f"- output_ptr: float32 tensor with shape ({self.batch_size},)"
         )
 
-    def forward_triton(self, x, ptx=False):
+    def forward_triton(self, x, use_candidate=False):
         output = torch.zeros(self.batch_size, device=x.device, dtype=torch.float32)
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs() if ptx else {"num_warps": self.num_warps}
+            self.candidate_launch_kwargs()
+            if use_candidate
+            else {"num_warps": self.num_warps}
         )
         grid = lambda meta: (
             triton.cdiv(self.size, meta["BLOCK_SIZE"]),

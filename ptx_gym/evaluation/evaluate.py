@@ -4,12 +4,12 @@ import subprocess
 
 from ptx_gym.evaluation import compilation
 from ptx_gym.evaluation.base import BaseCandidateEvaluator
-from ptx_gym.evaluation.ncu import profile_ptx_with_ncu
-from ptx_gym.evaluation.performance import evaluate_ptx_performance
-from ptx_gym.evaluation.sanitizer import diagnose_ptx
+from ptx_gym.evaluation.performance import evaluate_performance
+from ptx_gym.evaluation.ptx.ncu import profile_ptx_with_ncu
+from ptx_gym.evaluation.ptx.sanitizer import diagnose_ptx
+from ptx_gym.evaluation.ptx.volta import verify_ptx_with_volta, volta_binary
 from ptx_gym.evaluation.types import EvaluatedCandidate, Payload
 from ptx_gym.evaluation.verification import OutputVerifier
-from ptx_gym.evaluation.volta import verify_ptx_with_volta, volta_binary
 from ptx_gym.helpers.triton import clear_triton_cache
 
 
@@ -17,11 +17,11 @@ def benchmark_operator(operator):
     """
     Backward-compatible single-operator benchmarking entrypoint.
 
-    Returns the same metrics mapping as evaluate_ptx_performance(), including
-    a "ptx" Timing object used by ptx_gym.evaluation.
+    Returns the same metrics mapping as evaluate_performance(), including
+    a "candidate" Timing object used by ptx_gym.evaluation.
     """
     inputs = operator.get_random_input()
-    return evaluate_ptx_performance(operator, inputs)
+    return evaluate_performance(operator, inputs)
 
 
 class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
@@ -144,7 +144,7 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                 )
 
         try:
-            self.operator.set_ptx(launch_payload)
+            self.operator.set_assembly(launch_payload)
             operator = self.operator
             tolerance = getattr(operator, "verification_tolerance", 1e-3)
             verifier = OutputVerifier(rtol=tolerance, atol=tolerance)
@@ -181,11 +181,11 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
 
         try:
             metrics = benchmark_operator(operator)
-            ptx_timing = metrics["ptx"]
+            candidate_timing = metrics["candidate"]
             triton_timing = metrics["triton"]
 
-            if ptx_timing is None:
-                raise RuntimeError("PTX timing metrics were not produced.")
+            if candidate_timing is None:
+                raise RuntimeError("Candidate timing metrics were not produced.")
 
             ncu_report = {}
             if self.enable_ncu_report:
@@ -207,17 +207,13 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                 triton_p90=float(triton_timing.p90),
                 triton_p95=float(triton_timing.p95),
                 triton_p99=float(triton_timing.p99),
-                p20=float(ptx_timing.p20),
-                p50=float(ptx_timing.p50),
-                p80=float(ptx_timing.p80),
-                p90=float(ptx_timing.p90),
-                p95=float(ptx_timing.p95),
-                p99=float(ptx_timing.p99),
-                speedup_vs_triton=(
-                    float(triton_timing.p50 / ptx_timing.p50)
-                    if ptx_timing.p50 > 0
-                    else None
-                ),
+                p20=float(candidate_timing.p20),
+                p50=float(candidate_timing.p50),
+                p80=float(candidate_timing.p80),
+                p90=float(candidate_timing.p90),
+                p95=float(candidate_timing.p95),
+                p99=float(candidate_timing.p99),
+                speedup_vs_triton=metrics["speedup_vs_triton"],
                 compile_output=compile_output,
                 compile_error=compile_error,
                 ncu_report=ncu_report,

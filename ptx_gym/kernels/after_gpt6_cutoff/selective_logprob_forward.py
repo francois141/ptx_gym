@@ -22,14 +22,14 @@ class LigerSelectiveLogprobForward(TritonPTXKernel):
     }
     verification_tolerance = 2e-2
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.num_rows = 4096
         self.vocab_size = 32000
         self.temperature = 0.8
         self.ignore_index = -100
         self.block_n = 4096
         self.num_warps = self.tuning_options["num_warps"][-1]
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -107,7 +107,7 @@ class LigerSelectiveLogprobForward(TritonPTXKernel):
             f"- BIAS_ptr: bfloat16 tensor with shape ({self.vocab_size},)"
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         logits, targets, bias = inputs
         assert logits.shape == (self.num_rows, self.vocab_size), (
             f"Unexpected logits shape: {logits.shape}"
@@ -122,9 +122,13 @@ class LigerSelectiveLogprobForward(TritonPTXKernel):
 
         logprobs = torch.empty(self.num_rows, device="cuda", dtype=torch.float32)
         log_z = torch.empty_like(logprobs)
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs() if ptx else {"num_warps": self.num_warps}
+            self.candidate_launch_kwargs()
+            if use_candidate
+            else {"num_warps": self.num_warps}
         )
         kernel = launch_kernel[(self.num_rows,)](
             logits,

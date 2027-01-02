@@ -12,12 +12,12 @@ class SwiGLUFloat16Kernel(TritonPTXKernel):
         "num_warps": (4, 8, 16),
     }
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.size = 4096
         self.batch_size = 256
         self.block_size = 4096
         self.num_warps = 8
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(gate_ptr, value_ptr, output_ptr, BLOCK_SIZE: tl.constexpr):
@@ -45,12 +45,16 @@ class SwiGLUFloat16Kernel(TritonPTXKernel):
             f"- output_ptr: float16 tensor with shape ({self.batch_size}, {self.size})"
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         gate, value = inputs
         output = torch.empty_like(gate)
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs() if ptx else {"num_warps": self.num_warps}
+            self.candidate_launch_kwargs()
+            if use_candidate
+            else {"num_warps": self.num_warps}
         )
         kernel = launch_kernel[(triton.cdiv(gate.numel(), self.block_size),)](
             gate, value, output, BLOCK_SIZE=self.block_size, **launch_kwargs
@@ -72,12 +76,16 @@ class SwiGLUFloat8Kernel(Float8KernelMixin, SwiGLUFloat16Kernel):
     def get_shape_information(self) -> str:
         return super().get_shape_information().replace("float16", "float8_e4m3fn", 2)
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         gate, value = inputs
         output = torch.empty_like(gate, dtype=torch.float16)
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs() if ptx else {"num_warps": self.num_warps}
+            self.candidate_launch_kwargs()
+            if use_candidate
+            else {"num_warps": self.num_warps}
         )
         kernel = launch_kernel[(triton.cdiv(gate.numel(), self.block_size),)](
             gate, value, output, BLOCK_SIZE=self.block_size, **launch_kwargs
