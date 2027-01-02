@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass
 @dataclass(frozen=True)
 class CompilationResult:
     compiles: bool
-    sm: str
+    target: str
     command: list[str]
     flags: list[str]
     returncode: int | None

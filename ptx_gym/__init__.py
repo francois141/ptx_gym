@@ -1,4 +1,4 @@
-"""Public API for Triton PTX utilities."""
+"""Public API for PTX Gym."""
 
 import os
 from importlib import import_module
@@ -15,8 +15,8 @@ _EXPORTS = {
     "PTXSignatureParameter": "ptx_gym.helpers.ptx",
     "Payload": "ptx_gym.evaluation.types",
     "Timing": "ptx_gym.evaluation.types",
-    "TritonPTXCandidateEvaluator": "ptx_gym.evaluation.evaluate",
-    "TritonPTXKernel": "ptx_gym.kernels.base",
+    "TritonAssemblyCandidateEvaluator": "ptx_gym.evaluation.evaluate",
+    "TritonAssemblyKernel": "ptx_gym.kernels.base",
     "available_kernels": "ptx_gym.kernels",
     "benchmark_operator": "ptx_gym.evaluation.evaluate",
     "clear_triton_cache": "ptx_gym.helpers.triton",
@@ -26,12 +26,12 @@ _EXPORTS = {
     "dump_kernel_assembly": "ptx_gym.api",
     "evaluate_candidate": "ptx_gym.api",
     "evaluate_performance": "ptx_gym.evaluation.performance",
-    "extract_ptx": "ptx_gym.helpers.triton",
+    "extract_assembly": "ptx_gym.helpers.triton",
     "get_kernel_data": "ptx_gym.api",
     "get_gpu_backend": "ptx_gym.helpers.environment",
-    "get_ptx_system_config": "ptx_gym.helpers.environment",
     "get_ptxas_path": "ptx_gym.helpers.environment",
     "get_system_config": "ptx_gym.helpers.environment",
+    "get_target_config": "ptx_gym.helpers.environment",
     "is_gpu_available": "ptx_gym.helpers.environment",
     "jit_fixed_parameters": "ptx_gym.helpers.triton",
     "kernel_list": "ptx_gym.kernels",

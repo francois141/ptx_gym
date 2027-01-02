@@ -8,7 +8,7 @@ from __future__ import annotations
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
 def _build_index_map(indices: torch.Tensor, full_dim: int) -> torch.Tensor:
@@ -25,7 +25,7 @@ def _build_index_map(indices: torch.Tensor, full_dim: int) -> torch.Tensor:
     return index_map.scatter_(-1, indices, positions)
 
 
-class Dion2TritonPostOrthogonalize(TritonPTXKernel):
+class Dion2TritonPostOrthogonalize(TritonAssemblyKernel):
     """Fuse Dion2 weight decay with a selective row or column update."""
 
     tuning_options = {

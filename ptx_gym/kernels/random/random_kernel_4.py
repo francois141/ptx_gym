@@ -3,10 +3,10 @@
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
-class RandomKernel4(TritonPTXKernel):
+class RandomKernel4(TritonAssemblyKernel):
     tuning_options = {}
     """Wash three vectors until their arithmetic becomes paranormal."""
 

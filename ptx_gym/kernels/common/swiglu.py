@@ -2,11 +2,11 @@ import torch
 import triton
 import triton.language as tl
 from torch.nn import functional
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 from ptx_gym.kernels.common.float8 import Float8KernelMixin
 
 
-class SwiGLUFloat16Kernel(TritonPTXKernel):
+class SwiGLUFloat16Kernel(TritonAssemblyKernel):
     tuning_options = {
         "block_size": (32, 64, 128, 256, 512, 1024, 2048),
         "num_warps": (4, 8, 16),

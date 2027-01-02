@@ -3,11 +3,11 @@ from __future__ import annotations
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 from ptx_gym.kernels.common.float8 import Float8KernelMixin
 
 
-class MatrixVectorMultiplicationFloat16Kernel(TritonPTXKernel):
+class MatrixVectorMultiplicationFloat16Kernel(TritonAssemblyKernel):
     tuning_options = {
         "block_m": (32, 64, 128, 256, 512, 1024),
         "block_k": (32, 64, 128, 256, 512, 1024),

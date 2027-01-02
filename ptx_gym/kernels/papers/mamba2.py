@@ -9,10 +9,10 @@ import torch
 import triton
 import triton.language as tl
 from torch.nn import functional
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
-class Mamba2ChunkStateForward(TritonPTXKernel):
+class Mamba2ChunkStateForward(TritonAssemblyKernel):
     """Compute Mamba-2 SSM states independently for every sequence chunk."""
 
     tuning_options = {

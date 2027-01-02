@@ -158,7 +158,7 @@ def get_ptxas_path(target: str | int | None) -> Path:
     return _PTXAS_PATH
 
 
-def get_ptx_system_config() -> tuple[str, str, int]:
+def get_target_config() -> tuple[str, str, int]:
     """
     Returns:
         version: PTX ISA version, e.g. "9.0". On AMD, the AMDGCN code object
@@ -209,10 +209,10 @@ def get_system_config() -> dict[str, object]:
     """Describe the target a candidate assembly must be written for.
 
     The mapping is JSON-serializable. ``version``, ``target``, and
-    ``address_size`` match ``get_ptx_system_config``; the other keys tell
+    ``address_size`` match ``get_target_config``; the other keys tell
     NVIDIA (PTX) and AMD (AMDGCN) targets apart.
     """
-    version, target, address_size = get_ptx_system_config()
+    version, target, address_size = get_target_config()
     config: dict[str, object] = {
         "backend": get_gpu_backend(),
         "assembly": get_assembly_kind(),

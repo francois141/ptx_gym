@@ -23,7 +23,7 @@ class KernelTuningResult:
     rejected_configurations: int
 
 
-class TritonPTXKernel(ABC):
+class TritonAssemblyKernel(ABC):
     """Shared lifecycle helpers for Triton operators with optional assembly overrides."""
 
     tuning_options: Mapping[str, tuple[int, ...]]
@@ -174,9 +174,9 @@ class TritonPTXKernel(ABC):
         if isinstance(output, torch.Tensor):
             return output.clone()
         if isinstance(output, tuple):
-            return tuple(TritonPTXKernel._clone_output(item) for item in output)
+            return tuple(TritonAssemblyKernel._clone_output(item) for item in output)
         if isinstance(output, list):
-            return [TritonPTXKernel._clone_output(item) for item in output]
+            return [TritonAssemblyKernel._clone_output(item) for item in output]
         raise TypeError(
             "Triton kernel outputs must be tensors or nested tuples/lists of tensors."
         )

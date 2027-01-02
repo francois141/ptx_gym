@@ -44,7 +44,7 @@ def clear_triton_cache() -> None:
         print(f"Warning: failed to clear Triton cache at {cache}: {exc}")
 
 
-def extract_ptx(
+def extract_assembly(
     compiled_kernel: CompiledKernel,
     *,
     print_ttir: bool = False,
@@ -88,20 +88,20 @@ def extract_ptx(
     return None
 
 
-def dump_kernel_ptx(kernel, inputs=None):
-    """Compile a kernel with randomized inputs and return its generated PTX.
+def dump_operator_assembly(kernel, inputs=None):
+    """Return the assembly Triton generates for an operator.
 
     Args:
         kernel: Kernel wrapper exposing ``get_random_input`` and
             ``forward_triton`` helpers.
 
     Returns:
-        The PTX emitted by Triton for the compiled kernel, if available.
+        The generated PTX or AMDGCN assembly, if available.
     """
     inputs = kernel.get_random_input() if inputs is None else inputs
     with torch.no_grad():
         _, compiled_kernel = kernel.forward_triton(inputs)
-    return extract_ptx(compiled_kernel)
+    return extract_assembly(compiled_kernel)
 
 
 def get_kernel_shared_memory_bytes(kernel, inputs=None):
@@ -112,7 +112,7 @@ def get_kernel_shared_memory_bytes(kernel, inputs=None):
     return int(compiled_kernel.metadata.shared)
 
 
-def dump_kernel_assembly(kernel, inputs=None):
+def dump_compilation_stages(kernel, inputs=None):
     inputs = kernel.get_random_input() if inputs is None else inputs
     with torch.no_grad():
         _, compiled_kernel = kernel.forward_triton(inputs)
@@ -129,7 +129,7 @@ def jit_fixed_parameters(fn=None, **triton_kwargs):
     This decorator prevents specialization of scalar runtime parameters while
     preserving pointer specialization. Pointer specialization retains alignment
     facts that enable vectorized memory operations and asynchronous copies;
-    pointers remain runtime PTX parameters.
+    pointers remain runtime kernel parameters.
 
     Args:
         fn: Optional function passed when the decorator is used without

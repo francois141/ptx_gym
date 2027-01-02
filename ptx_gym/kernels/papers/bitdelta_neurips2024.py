@@ -8,10 +8,10 @@ from __future__ import annotations
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
-class BitDeltaNeurIPS2024Matmul(TritonPTXKernel):
+class BitDeltaNeurIPS2024Matmul(TritonAssemblyKernel):
     """Multiply fp16 activations by int32-packed binary weights."""
 
     tuning_options = {

@@ -126,14 +126,14 @@ it after setting the [environment variables](#environment-variables).
 ```python
 from ptx_gym import (
     Payload,
-    TritonPTXCandidateEvaluator,
+    TritonAssemblyCandidateEvaluator,
     dump_kernel_assembly,
     evaluate_candidate,
     get_kernel_data,
     list_kernels,
     resolve_kernel,
 )
-from ptx_gym.helpers.triton import dump_kernel_ptx as dump_operator_ptx
+from ptx_gym.helpers.triton import dump_operator_assembly
 
 KERNEL_ID = "ReLUFloat16Kernel"
 
@@ -168,14 +168,17 @@ if result["passed"]:
 # 5. Optional: build the evaluator yourself to choose which checks run.
 #    It autotunes its own baseline, whose configuration can differ from the
 #    one above, so use the assembly and launch dimensions from evaluator.operator.
-evaluator = TritonPTXCandidateEvaluator(
+evaluator = TritonAssemblyCandidateEvaluator(
     resolve_kernel(KERNEL_ID),
     enable_sanitizer=True,    # Compute Sanitizer on NVIDIA, rocjitsu on AMD
-    enable_profiling=True,   # Nsight Compute on NVIDIA, rocprofv3 on AMD
+    enable_profiling=True,    # Nsight Compute on NVIDIA, rocprofv3 on AMD
 )
 operator = evaluator.operator
 result = evaluator.evaluate(
-    Payload(assembly=dump_operator_ptx(operator), threads_x=operator.num_warps * warp_size)
+    Payload(
+        assembly=dump_operator_assembly(operator),
+        threads_x=operator.num_warps * warp_size,
+    )
 )
 print(result.passed, result.speedup_vs_triton, result.message)
 print(result.to_json())
@@ -200,7 +203,7 @@ A few rules apply to every candidate:
 ## Kernel suite
 
 Each kernel is a subclass of
-[`TritonPTXKernel`](ptx_gym/kernels/base.py). A kernel instance fixes the
+[`TritonAssemblyKernel`](ptx_gym/kernels/base.py). A kernel instance fixes the
 problem size and declares the autotuning space. Pass its class name as the
 `kernel_id`.
 

@@ -8,10 +8,10 @@ from __future__ import annotations
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
-class ForgettingAttentionICLR2025Forward(TritonPTXKernel):
+class ForgettingAttentionICLR2025Forward(TritonAssemblyKernel):
     """Compute causal softmax attention with cumulative forgetting gates."""
 
     tuning_options = {
@@ -307,7 +307,7 @@ class ForgettingAttentionICLR2025Forward(TritonPTXKernel):
         return torch.softmax(scores, dim=-1).to(v.dtype) @ v, l
 
 
-class ForgettingAttentionICLR2025Backward(TritonPTXKernel):
+class ForgettingAttentionICLR2025Backward(TritonAssemblyKernel):
     """Compute the query gradient of causal Forgetting Attention."""
 
     tuning_options = {

@@ -10,8 +10,8 @@ from ptx_gym.evaluation.ptx import compilation as ptx_compilation
 from ptx_gym.evaluation.types import Payload
 from ptx_gym.helpers import environment
 from ptx_gym.helpers.environment import (
-    get_ptx_system_config,
     get_ptxas_path,
+    get_target_config,
     is_gpu_available,
 )
 
@@ -64,7 +64,7 @@ def test_compile_ptx(monkeypatch: pytest.MonkeyPatch) -> None:
         return Completed()
 
     monkeypatch.setattr(
-        ptx_compilation, "get_ptx_system_config", lambda: ("8.7", "sm_90", 64)
+        ptx_compilation, "get_target_config", lambda: ("8.7", "sm_90", 64)
     )
     monkeypatch.setattr(
         ptx_compilation, "get_ptxas_path", lambda target=None: Path("/fake/ptxas")
@@ -75,7 +75,7 @@ def test_compile_ptx(monkeypatch: pytest.MonkeyPatch) -> None:
     result = compilation.compile(payload, AssemblyType.PTX)
 
     assert result.compiles is True
-    assert result.sm == "sm_90"
+    assert result.target == "sm_90"
     assert result.flags == ["-arch=sm_90", "-v", "--warning-as-error", "-o"]
     assert calls["command"][1] == "-arch=sm_90"
     assert "-v" in calls["command"]
@@ -84,11 +84,11 @@ def test_compile_ptx(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.skipif(
     not is_gpu_available(),
-    reason="CUDA is not available on this system.",
+    reason="No CUDA or HIP GPU is available on this system.",
 )
-def test_get_ptx_system_config_returns_non_empty_values() -> None:
-    """Return a complete PTX configuration when CUDA is available."""
-    version, target, address_size = get_ptx_system_config()
+def test_get_target_config_returns_non_empty_values() -> None:
+    """Return a complete target configuration when a GPU is available."""
+    version, target, address_size = get_target_config()
 
     assert version
     assert target

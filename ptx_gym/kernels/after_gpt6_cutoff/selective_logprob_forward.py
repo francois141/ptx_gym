@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import torch
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 LOG2_E = tl.constexpr(1.4426950408889634)
 
 
-class LigerSelectiveLogprobForward(TritonPTXKernel):
+class LigerSelectiveLogprobForward(TritonAssemblyKernel):
     """Per-row log-softmax gathered at the target index, plus the row LSE."""
 
     tuning_options = {

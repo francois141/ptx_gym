@@ -4,10 +4,10 @@
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
-class FracChunkStateForward(TritonPTXKernel):
+class FracChunkStateForward(TritonAssemblyKernel):
     """Accumulate each chunk's writes after decay to the end of that chunk."""
 
     # The scan folds the head index into the batch dimension.

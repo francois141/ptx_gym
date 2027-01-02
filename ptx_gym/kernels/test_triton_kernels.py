@@ -4,7 +4,7 @@ import pytest
 import torch
 
 from ptx_gym.evaluation import OutputVerifier
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 from ptx_gym.kernels import kernel_list
 
 
@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture(autouse=True)
 def disable_autotuning(monkeypatch: pytest.MonkeyPatch) -> None:
-    original_init_compiled_kernels = TritonPTXKernel.init_compiled_kernels
+    original_init_compiled_kernels = TritonAssemblyKernel.init_compiled_kernels
 
     def init_compiled_kernels_without_autotuning(
         self,
@@ -31,7 +31,7 @@ def disable_autotuning(monkeypatch: pytest.MonkeyPatch) -> None:
         )
 
     monkeypatch.setattr(
-        TritonPTXKernel,
+        TritonAssemblyKernel,
         "init_compiled_kernels",
         init_compiled_kernels_without_autotuning,
     )

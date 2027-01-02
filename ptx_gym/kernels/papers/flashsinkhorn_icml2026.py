@@ -8,10 +8,10 @@ from __future__ import annotations
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
-class FlashSinkhornFusedSchurMatvec(TritonPTXKernel):
+class FlashSinkhornFusedSchurMatvec(TritonAssemblyKernel):
     """Compute a fused symmetric Sinkhorn update for source and target potentials."""
 
     tuning_options = {

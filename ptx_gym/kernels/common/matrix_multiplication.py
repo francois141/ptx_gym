@@ -3,10 +3,10 @@ from __future__ import annotations
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
-class MatrixMultiplicationFloat16(TritonPTXKernel):
+class MatrixMultiplicationFloat16(TritonAssemblyKernel):
     tuning_options = {
         "block_m": (32, 64, 128, 256),
         "block_n": (32, 64, 128, 256),
@@ -104,7 +104,7 @@ class MatrixMultiplicationFloat16(TritonPTXKernel):
         return torch.matmul(a, b)
 
 
-class MatrixMultiplicationFloat8(TritonPTXKernel):
+class MatrixMultiplicationFloat8(TritonAssemblyKernel):
     tuning_options = {
         "block_m": (32, 64, 128, 256, 512),
         "block_n": (32, 64, 128, 256, 512),

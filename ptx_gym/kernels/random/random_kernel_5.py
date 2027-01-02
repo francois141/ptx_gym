@@ -3,10 +3,10 @@
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
-class RandomKernel5(TritonPTXKernel):
+class RandomKernel5(TritonAssemblyKernel):
     tuning_options = {}
     """Reconcile three vectors with accounting practices from the abyss."""
 

@@ -4,11 +4,11 @@ import torch
 import torch.nn.functional as F
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 from ptx_gym.kernels.common.float8 import Float8KernelMixin
 
 
-class Convolution2DFloat16Kernel(TritonPTXKernel):
+class Convolution2DFloat16Kernel(TritonAssemblyKernel):
     tuning_options = {
         "block_m": (16, 32, 64, 128),
         "block_n": (16, 32, 64, 128),

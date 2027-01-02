@@ -3,10 +3,10 @@
 import torch
 import triton
 import triton.language as tl
-from ptx_gym.kernels.base import TritonPTXKernel
+from ptx_gym.kernels.base import TritonAssemblyKernel
 
 
-class RandomKernel2(TritonPTXKernel):
+class RandomKernel2(TritonAssemblyKernel):
     tuning_options = {}
     """Send three vectors through a tiny, hostile bureaucracy."""
 
