@@ -9,7 +9,7 @@ from typing import cast
 
 EMPTY = inspect.Parameter.empty
 
-PTX_LAUNCH_KEYS: frozenset[str] = frozenset(
+ASSEMBLY_LAUNCH_KEYS: frozenset[str] = frozenset(
     {
         "num_threads_x",
         "num_threads_y",
@@ -18,16 +18,16 @@ PTX_LAUNCH_KEYS: frozenset[str] = frozenset(
 )
 
 
-def get_ptx_code(ptx: object) -> object | None:
-    """Return PTX source from a payload mapping or a raw PTX value."""
-    if isinstance(ptx, dict):
-        return ptx.get("ptx")
-    return ptx
+def get_assembly_code(assembly: object) -> object | None:
+    """Return the assembly source from a launch payload or raw assembly."""
+    if isinstance(assembly, dict):
+        return assembly.get("ptx")
+    return assembly
 
 
-def has_ptx_code(ptx: object) -> bool:
-    """Return whether a PTX value or payload contains PTX source."""
-    return get_ptx_code(ptx) is not None
+def has_assembly_code(assembly: object) -> bool:
+    """Return whether the candidate includes assembly source."""
+    return get_assembly_code(assembly) is not None
 
 
 @dataclass(frozen=True)
@@ -230,14 +230,14 @@ def _extract_constexpr_values(operator: object, kernel: object) -> dict[str, obj
 
     recorder = _ConstexprLaunchRecorder(signature)
     compiled_kernel = getattr(operator, "compiled_kernel", None)
-    compiled_kernel_ptx = getattr(operator, "compiled_kernel_ptx", None)
+    compiled_candidate = getattr(operator, "compiled_candidate", None)
     try:
         operator.compiled_kernel = recorder
-        operator.compiled_kernel_ptx = recorder
+        operator.compiled_candidate = recorder
         forward_triton(get_random_input(fixed=True))
     finally:
         operator.compiled_kernel = compiled_kernel
-        operator.compiled_kernel_ptx = compiled_kernel_ptx
+        operator.compiled_candidate = compiled_candidate
 
     values.update(
         (name, recorder.values[name])

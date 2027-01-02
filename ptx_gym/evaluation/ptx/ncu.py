@@ -14,10 +14,11 @@ from typing import Any
 from uuid import uuid4
 
 import orjson
+
 from ptx_gym.evaluation.types import Payload, is_valid_tuning_config
 
 NCU_ENV_VAR = "NCU_PATH"
-TMP_FILES_DIR = Path(__file__).resolve().parents[2] / "tmp_files"
+TMP_FILES_DIR = Path(__file__).resolve().parents[3] / "tmp_files"
 PROFILED_KERNEL_NAME = "kernel"
 
 _MAX_MESSAGES = 20
@@ -737,6 +738,7 @@ def profile_ptx_with_ncu(
                     str(request_path),
                 ],
                 capture_output=True,
+                check=False,
                 text=True,
                 timeout=timeout_seconds,
             )
@@ -777,6 +779,7 @@ def profile_ptx_with_ncu(
                         "--csv",
                     ],
                     capture_output=True,
+                    check=False,
                     text=True,
                     timeout=timeout_seconds,
                 )

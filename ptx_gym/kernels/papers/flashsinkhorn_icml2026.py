@@ -22,7 +22,7 @@ class FlashSinkhornFusedSchurMatvec(TritonPTXKernel):
         "num_stages": (2, 3, 4),
     }
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.source_size = 1024
         self.target_size = 1024
         self.feature_dim = 64
@@ -40,7 +40,7 @@ class FlashSinkhornFusedSchurMatvec(TritonPTXKernel):
         self.num_warps = 4
         self.num_stages = 2
         self.use_exp2 = True
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -319,16 +319,18 @@ class FlashSinkhornFusedSchurMatvec(TritonPTXKernel):
             f"({self.target_size},)"
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         x, y, f_hat, g_hat, log_a, log_b = inputs
         f_out = torch.empty_like(f_hat)
         g_out = torch.empty_like(g_hat)
         dummy_labels = torch.empty(1, device=x.device, dtype=torch.int32)
         dummy_cost = torch.empty(1, device=x.device, dtype=torch.float32)
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs(num_stages=self.num_stages)
-            if ptx
+            self.candidate_launch_kwargs(num_stages=self.num_stages)
+            if use_candidate
             else {"num_warps": self.num_warps, "num_stages": self.num_stages}
         )
         grid = lambda meta: (

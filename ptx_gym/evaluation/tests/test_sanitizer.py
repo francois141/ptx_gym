@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from ptx_gym.evaluation.sanitizer import (
+from ptx_gym.evaluation.ptx.sanitizer import (
     _add_ptx_line_information,
+    _reported_ptx_locations,
     _run_request,
     _run_sanitizer_tool,
-    _reported_ptx_locations,
     _sanitizer_input_kwargs,
 )
 

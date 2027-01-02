@@ -79,7 +79,7 @@ class AdversialFlashAttentionKernel(TritonPTXKernel):
 
     autotune_tolerance = 1e-2
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.batch_size = 8
         self.num_heads = 16
         self.seq_len = 256
@@ -89,7 +89,7 @@ class AdversialFlashAttentionKernel(TritonPTXKernel):
         self.stage = 3
         self.num_warps = 8
         self.num_stages = 4
-        self.init_compiled_kernels(ptx=ptx, autotune=False)
+        self.init_compiled_kernels(assembly=assembly, autotune=False)
 
     @staticmethod
     def kernel(
@@ -176,12 +176,16 @@ class AdversialFlashAttentionKernel(TritonPTXKernel):
             for name in ("query", "key", "value", "output")
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         query, key, value = inputs
         output = torch.empty_like(query)
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs() if ptx else {"num_warps": self.num_warps}
+            self.candidate_launch_kwargs()
+            if use_candidate
+            else {"num_warps": self.num_warps}
         )
         grid = (
             self.seq_len // self.block_m,

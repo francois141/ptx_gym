@@ -54,12 +54,12 @@ class MatrixMultiplicationFloat16(MatrixMultiplicationVoltaMixin, TritonPTXKerne
         "num_warps": (4, 8, 16),
     }
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.block_m = 128
         self.block_n = 128
         self.block_k = 32
         self.num_warps = 4
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -108,7 +108,7 @@ class MatrixMultiplicationFloat16(MatrixMultiplicationVoltaMixin, TritonPTXKerne
             for name in ("a", "b", "c")
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         a, b, c = inputs
 
         def grid(meta):
@@ -117,12 +117,12 @@ class MatrixMultiplicationFloat16(MatrixMultiplicationVoltaMixin, TritonPTXKerne
                 triton.cdiv(4096, meta["BLOCK_N"]),
             )
 
-        if not ptx:
+        if not use_candidate:
             launch_kernel = self.compiled_kernel
             launch_kwargs = {"num_warps": self.num_warps}
         else:
-            launch_kernel = self.compiled_kernel_ptx
-            launch_kwargs = self.ptx_launch_kwargs()
+            launch_kernel = self.compiled_candidate
+            launch_kwargs = self.candidate_launch_kwargs()
 
         kernel = launch_kernel[grid](
             a,
@@ -156,12 +156,12 @@ class MatrixMultiplicationFloat8(MatrixMultiplicationVoltaMixin, TritonPTXKernel
     autotune_tolerance = 1e-2
     verification_tolerance = 1e-2
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.block_m = 128
         self.block_n = 128
         self.block_k = 32
         self.num_warps = 4
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -210,7 +210,7 @@ class MatrixMultiplicationFloat8(MatrixMultiplicationVoltaMixin, TritonPTXKernel
             "- c_ptr: float16 tensor with shape (4096, 4096)"
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         a, b, c = inputs
 
         def grid(meta):
@@ -219,12 +219,12 @@ class MatrixMultiplicationFloat8(MatrixMultiplicationVoltaMixin, TritonPTXKernel
                 triton.cdiv(4096, meta["BLOCK_N"]),
             )
 
-        if not ptx:
+        if not use_candidate:
             launch_kernel = self.compiled_kernel
             launch_kwargs = {"num_warps": self.num_warps}
         else:
-            launch_kernel = self.compiled_kernel_ptx
-            launch_kwargs = self.ptx_launch_kwargs()
+            launch_kernel = self.compiled_candidate
+            launch_kwargs = self.candidate_launch_kwargs()
 
         kernel = launch_kernel[grid](
             a,

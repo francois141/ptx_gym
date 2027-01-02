@@ -12,6 +12,7 @@ from typing import Literal, cast
 from uuid import uuid4
 
 import orjson
+
 from ptx_gym.evaluation.types import Payload, is_valid_tuning_config
 
 SingleSanitizerTool = Literal["memcheck", "racecheck", "synccheck", "initcheck"]
@@ -26,7 +27,7 @@ SANITIZER_OPTIONS = ("all", *SANITIZER_TOOLS)
 ERROR_EXIT_CODE = 99
 MAX_REPORTED_ERRORS = 10
 SANITIZER_ENV_VAR = "PTX_MEMORY_SANITIZER"
-TMP_FILES_DIR = Path(__file__).resolve().parents[2] / "tmp_files"
+TMP_FILES_DIR = Path(__file__).resolve().parents[3] / "tmp_files"
 SANITIZER_PREFIX = "========= "
 SUMMARY_PATTERN = re.compile(
     r"(?:ERROR SUMMARY:|RACECHECK SUMMARY:.*?\()\s*(\d+)\s+errors?",
@@ -162,11 +163,12 @@ def _run_sanitizer_tool(
                 str(ERROR_EXIT_CODE),
                 sys.executable,
                 "-m",
-                "ptx_gym.evaluation.sanitizer",
+                "ptx_gym.evaluation.ptx.sanitizer",
                 "--run-request",
                 str(request_path),
             ],
             capture_output=True,
+            check=False,
             text=True,
             timeout=timeout_seconds,
         )

@@ -18,13 +18,13 @@ class FusedGEMMAddGELUFloat16Kernel(TritonPTXKernel):
     autotune_tolerance = 1e-2
     verification_tolerance = 1e-2
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.size = 4096
         self.block_m = 128
         self.block_n = 128
         self.block_k = 32
         self.num_warps = 4
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -79,7 +79,7 @@ class FusedGEMMAddGELUFloat16Kernel(TritonPTXKernel):
             for name in ("a", "b", "d", "c")
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         a, b, d, c = inputs
 
         def grid(meta):
@@ -88,9 +88,13 @@ class FusedGEMMAddGELUFloat16Kernel(TritonPTXKernel):
                 triton.cdiv(self.size, meta["BLOCK_N"]),
             )
 
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs() if ptx else {"num_warps": self.num_warps}
+            self.candidate_launch_kwargs()
+            if use_candidate
+            else {"num_warps": self.num_warps}
         )
         kernel = launch_kernel[grid](
             a,

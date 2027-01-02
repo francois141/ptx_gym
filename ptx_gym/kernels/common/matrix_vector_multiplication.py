@@ -19,13 +19,13 @@ class MatrixVectorMultiplicationFloat16Kernel(TritonPTXKernel):
         "num_warps": (4, 8, 16),
     }
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.matrix_rows = 4096
         self.matrix_cols = 4096
         self.block_m = 16
         self.block_k = 256
         self.num_warps = 4
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -76,11 +76,15 @@ class MatrixVectorMultiplicationFloat16Kernel(TritonPTXKernel):
             f"- y_ptr: float16 tensor with shape ({self.matrix_rows},)"
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         a, x, y = inputs
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs() if ptx else {"num_warps": self.num_warps}
+            self.candidate_launch_kwargs()
+            if use_candidate
+            else {"num_warps": self.num_warps}
         )
         grid = lambda meta: (triton.cdiv(self.matrix_rows, meta["BLOCK_M"]),)
         kernel = launch_kernel[grid](

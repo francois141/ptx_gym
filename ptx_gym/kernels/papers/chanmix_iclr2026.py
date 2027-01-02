@@ -86,7 +86,7 @@ class ChanMixICLR2026SetCache(TritonPTXKernel):
         batch_size=2,
         sequence_length=128,
         block_size=64,
-        ptx=None,
+        assembly=None,
     ):
         self.batch_size = batch_size
         self.sequence_length = sequence_length
@@ -101,7 +101,7 @@ class ChanMixICLR2026SetCache(TritonPTXKernel):
         if self.channel_dim % block_size:
             raise ValueError("channel_dim must be divisible by block_size.")
         self.packed_channel_dim = self.layout["packed_dim"]
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -237,7 +237,7 @@ class ChanMixICLR2026SetCache(TritonPTXKernel):
             "- channel metadata: int32 tensors describing 1/2/4/8-bit groups"
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         (quantized_cache,) = inputs
         if quantized_cache.dtype != torch.uint8 or quantized_cache.ndim != 3:
             raise ValueError("quantized_cache must be a rank-3 uint8 tensor.")
@@ -249,10 +249,12 @@ class ChanMixICLR2026SetCache(TritonPTXKernel):
             dtype=torch.uint8,
             device=quantized_cache.device,
         )
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs()
-            if ptx
+            self.candidate_launch_kwargs()
+            if use_candidate
             else {"num_warps": self.num_warps, "num_stages": self.num_stages}
         )
         channel_blocks = self.channel_dim // self.block_size
@@ -319,7 +321,7 @@ class ChanMixICLR2026GetCache(TritonPTXKernel):
         token_group_size=128,
         channel_group_size=128,
         block_size=64,
-        ptx=None,
+        assembly=None,
     ):
         self.batch_size = batch_size
         self.sequence_length = sequence_length
@@ -351,7 +353,7 @@ class ChanMixICLR2026GetCache(TritonPTXKernel):
             raise ValueError(
                 "original_to_quantized_index must be a channel permutation."
             )
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -444,7 +446,7 @@ class ChanMixICLR2026GetCache(TritonPTXKernel):
             "- scale_ptr and zero_point_ptr: float32 tensors per token/channel group"
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         packed, scale, zero_point = inputs
         if packed.dtype != torch.uint8 or packed.ndim != 3:
             raise ValueError("packed must be a rank-3 uint8 tensor.")
@@ -454,10 +456,12 @@ class ChanMixICLR2026GetCache(TritonPTXKernel):
             *packed.shape[:2], self.channel_dim, dtype=scale.dtype, device=packed.device
         )
         channel_blocks = self.channel_dim // self.block_size
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs()
-            if ptx
+            self.candidate_launch_kwargs()
+            if use_candidate
             else {"num_warps": self.num_warps, "num_stages": self.num_stages}
         )
         kernel = launch_kernel[(packed.shape[0] * packed.shape[1] * channel_blocks,)](

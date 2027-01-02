@@ -21,7 +21,7 @@ class ForgettingAttentionICLR2025Forward(TritonPTXKernel):
         "num_stages": (2, 3, 4),
     }
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.batch_size = 16
         self.num_heads = 16
         self.sequence_length = 1024
@@ -31,7 +31,7 @@ class ForgettingAttentionICLR2025Forward(TritonPTXKernel):
         self.num_warps = 4
         self.num_stages = 3
         self.sm_scale = self.head_dim**-0.5
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -230,14 +230,14 @@ class ForgettingAttentionICLR2025Forward(TritonPTXKernel):
     def get_shape_information(self):
         return "- q/k/v: [B, H, T, D]; log_lambda: [B, H, T]; output: [B, H, T, D]"
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         q, k, v, log_lambda = inputs
         output = torch.empty_like(q)
         l = torch.empty(q.shape[:3], device=q.device, dtype=torch.float32)
-        launch = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch = self.compiled_candidate if use_candidate else self.compiled_kernel
         kwargs = (
-            self.ptx_launch_kwargs()
-            if ptx
+            self.candidate_launch_kwargs()
+            if use_candidate
             else {"num_warps": self.num_warps, "num_stages": self.num_stages}
         )
         compiled = launch[
@@ -317,7 +317,7 @@ class ForgettingAttentionICLR2025Backward(TritonPTXKernel):
         "num_stages": (2, 3, 4),
     }
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.batch_size = 16
         self.num_heads = 16
         self.sequence_length = 1024
@@ -327,7 +327,7 @@ class ForgettingAttentionICLR2025Backward(TritonPTXKernel):
         self.num_warps = 4
         self.num_stages = 3
         self.sm_scale = self.head_dim**-0.5
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -532,16 +532,16 @@ class ForgettingAttentionICLR2025Backward(TritonPTXKernel):
     def get_shape_information(self):
         return "- q/k/v/output/output_gradient: [B, H, T, D]; log_lambda and log-normalizer: [B, H, T]"
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         q, k, v, log_lambda, output, output_gradient, l = inputs
         key_gradient = torch.empty_like(k)
         value_gradient = torch.empty_like(v)
         log_lambda_gradient = torch.empty_like(log_lambda)
         delta = (output.float() * output_gradient.float()).sum(dim=-1)
-        launch = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch = self.compiled_candidate if use_candidate else self.compiled_kernel
         kwargs = (
-            self.ptx_launch_kwargs()
-            if ptx
+            self.candidate_launch_kwargs()
+            if use_candidate
             else {"num_warps": self.num_warps, "num_stages": self.num_stages}
         )
         compiled = launch[

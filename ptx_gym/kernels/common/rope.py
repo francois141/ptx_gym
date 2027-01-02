@@ -7,14 +7,14 @@ from ptx_gym.kernels.common.float8 import Float8KernelMixin
 class RoPEFloat16Kernel(TritonPTXKernel):
     tuning_options = {"num_warps": (4, 8, 16)}
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.batch_size = 256
         self.num_heads = 64
         self.sequence_length = 256
         self.head_dim = 128
         self.block_size = self.head_dim
         self.num_warps = 4
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -83,7 +83,7 @@ class RoPEFloat16Kernel(TritonPTXKernel):
             f"{self.head_dim})"
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         hidden_states, cos, sin = inputs
         batch_size, num_heads, sequence_length, head_dim = hidden_states.shape
         if head_dim != self.block_size:
@@ -103,9 +103,13 @@ class RoPEFloat16Kernel(TritonPTXKernel):
                 f"({sequence_length}, {head_dim})."
             )
         output = torch.empty_like(hidden_states)
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs() if ptx else {"num_warps": self.num_warps}
+            self.candidate_launch_kwargs()
+            if use_candidate
+            else {"num_warps": self.num_warps}
         )
         kernel = launch_kernel[(batch_size * num_heads * sequence_length,)](
             hidden_states,
@@ -139,7 +143,7 @@ class RoPEFloat8Kernel(Float8KernelMixin, RoPEFloat16Kernel):
     def get_shape_information(self) -> str:
         return super().get_shape_information().replace("float16", "float8_e4m3fn", 3)
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         hidden_states, cos, sin = inputs
         batch_size, num_heads, sequence_length, head_dim = hidden_states.shape
         if head_dim != self.block_size:
@@ -159,9 +163,13 @@ class RoPEFloat8Kernel(Float8KernelMixin, RoPEFloat16Kernel):
                 f"({sequence_length}, {head_dim})."
             )
         output = torch.empty_like(hidden_states, dtype=torch.float16)
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs() if ptx else {"num_warps": self.num_warps}
+            self.candidate_launch_kwargs()
+            if use_candidate
+            else {"num_warps": self.num_warps}
         )
         kernel = launch_kernel[(batch_size * num_heads * sequence_length,)](
             hidden_states,

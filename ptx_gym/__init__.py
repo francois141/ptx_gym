@@ -8,7 +8,7 @@ os.environ.setdefault("TRITON_BACKENDS_IN_TREE", "1")
 _EXPORTS = {
     "AMDGCNSignatureParameter": "ptx_gym.helpers.amdgcn",
     "AssemblyType": "ptx_gym.evaluation.compilation",
-    "CompilationResult": "ptx_gym.evaluation.compilation",
+    "CompilationResult": "ptx_gym.evaluation.compilation_result",
     "EvaluatedCandidate": "ptx_gym.evaluation.types",
     "KernelTuningResult": "ptx_gym.kernels.base",
     "OutputVerifier": "ptx_gym.evaluation.verification",
@@ -21,11 +21,11 @@ _EXPORTS = {
     "benchmark_operator": "ptx_gym.evaluation.evaluate",
     "clear_triton_cache": "ptx_gym.helpers.triton",
     "compile": "ptx_gym.evaluation.compilation",
-    "compile_amdgcn": "ptx_gym.evaluation.compilation",
-    "compile_ptx": "ptx_gym.evaluation.compilation",
+    "compile_amdgcn": "ptx_gym.evaluation.amd.compilation",
+    "compile_ptx": "ptx_gym.evaluation.ptx.compilation",
     "dump_kernel_assembly": "ptx_gym.api",
     "evaluate_candidate": "ptx_gym.api",
-    "evaluate_ptx_performance": "ptx_gym.evaluation.performance",
+    "evaluate_performance": "ptx_gym.evaluation.performance",
     "extract_ptx": "ptx_gym.helpers.triton",
     "get_kernel_data": "ptx_gym.api",
     "get_gpu_backend": "ptx_gym.helpers.environment",
@@ -39,7 +39,7 @@ _EXPORTS = {
     "parse_amdgcn_signature": "ptx_gym.helpers.amdgcn",
     "parse_ptx_signature": "ptx_gym.helpers.ptx",
     "resolve_kernel": "ptx_gym.kernels",
-    "run_ptx_compilation": "ptx_gym.evaluation.compilation",
+    "run_compilation": "ptx_gym.evaluation.compilation",
 }
 
 __all__ = [name for name in sorted(_EXPORTS)]

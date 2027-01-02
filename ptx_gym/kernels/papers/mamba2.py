@@ -25,7 +25,7 @@ class Mamba2ChunkStateForward(TritonPTXKernel):
 
     verification_tolerance = 2e-2
 
-    def __init__(self, *, ptx=None, has_seq_idx: bool = False):
+    def __init__(self, *, assembly=None, has_seq_idx: bool = False):
         self.batch_size = 64
         self.sequence_length = 2048
         self.num_heads = 8
@@ -39,7 +39,7 @@ class Mamba2ChunkStateForward(TritonPTXKernel):
         self.block_size_k = 32
         self.num_warps = 4
         self.num_stages = 4
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -235,7 +235,7 @@ class Mamba2ChunkStateForward(TritonPTXKernel):
             f"{self.sequence_length})"
         )
 
-    def forward_triton(self, inputs, ptx: bool = False):
+    def forward_triton(self, inputs, use_candidate: bool = False):
         b, x, dt, dA_cumsum, seq_idx = inputs
         batch_size, sequence_length, num_heads, head_dim = x.shape
         num_chunks = dt.shape[2]
@@ -248,10 +248,12 @@ class Mamba2ChunkStateForward(TritonPTXKernel):
             device=x.device,
             dtype=torch.float32,
         )
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs(num_stages=self.num_stages)
-            if ptx
+            self.candidate_launch_kwargs(num_stages=self.num_stages)
+            if use_candidate
             else {"num_warps": self.num_warps, "num_stages": self.num_stages}
         )
         grid = lambda meta: (

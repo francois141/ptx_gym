@@ -31,13 +31,13 @@ class MambaICLR2026Forward(TritonPTXKernel):
     verification_tolerance = 1e-1
     autotune_tolerance = 5e-2
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.batch_size, self.sequence_length = 8, 2048
         self.num_heads, self.key_dim, self.value_dim = 16, 64, 64
         self.chunk_size = 128
         self.num_warps, self.num_stages = 4, 1
         self.maxnreg = None
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -538,7 +538,7 @@ class MambaICLR2026Forward(TritonPTXKernel):
             "states: (angle [B,H,K/2], SSM [B,H,V,K], K [B,H,K], V [B,H,V])"
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         q, k, v, adt, dt, trap, q_bias, k_bias, angles, d, z, states = inputs
         _, ssm_state, k_state, v_state = states
         batch_size, num_heads, sequence_length, key_dim = q.shape
@@ -596,10 +596,10 @@ class MambaICLR2026Forward(TritonPTXKernel):
             dtype=torch.int32,
         ) * sequence_length
 
-        launch = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch = self.compiled_candidate if use_candidate else self.compiled_kernel
         kwargs = (
-            self.ptx_launch_kwargs()
-            if ptx
+            self.candidate_launch_kwargs()
+            if use_candidate
             else {
                 key: value
                 for key, value in {
@@ -819,11 +819,11 @@ class MambaICLR2026Step(TritonPTXKernel):
     verification_tolerance = 5e-2
     autotune_tolerance = 5e-2
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.batch_size, self.sequence_length = 64, 2048
         self.num_heads, self.key_dim, self.value_dim = 16, 64, 64
         self.num_warps, self.num_stages = 4, 1
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -1093,7 +1093,7 @@ class MambaICLR2026Step(TritonPTXKernel):
     def get_shape_information(self):
         return "- q/k: [B, H, K]; v/z: [B, H, V]; states: (angle, SSM, K, V)"
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         q, k, v, adt, dt, trap, q_bias, k_bias, angles, d, z, states = inputs
         angle_state, ssm_state, k_state, v_state = states
         batch_size, num_heads, key_dim = q.shape
@@ -1103,10 +1103,10 @@ class MambaICLR2026Step(TritonPTXKernel):
         output_angle_state = torch.empty_like(angle_state)
         output_ssm_state = torch.empty_like(ssm_state)
         output_k_state = torch.empty_like(k_state)
-        launch = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch = self.compiled_candidate if use_candidate else self.compiled_kernel
         kwargs = (
-            self.ptx_launch_kwargs(num_stages=self.num_stages)
-            if ptx
+            self.candidate_launch_kwargs(num_stages=self.num_stages)
+            if use_candidate
             else {
                 "num_warps": self.num_warps,
                 "num_stages": self.num_stages,

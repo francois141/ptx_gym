@@ -9,7 +9,7 @@ from typing import Any
 
 import torch
 import triton
-from ptx_gym.helpers.kernels import get_ptx_code, has_ptx_code
+from ptx_gym.helpers.kernels import get_assembly_code, has_assembly_code
 from ptx_gym.helpers.triton import ensure_triton_allocator, jit_fixed_parameters
 from tqdm.auto import tqdm
 
@@ -25,17 +25,17 @@ class KernelTuningResult:
 
 
 class TritonPTXKernel(ABC):
-    """Shared lifecycle helpers for Triton operators with optional PTX overrides."""
+    """Shared lifecycle helpers for Triton operators with optional assembly overrides."""
 
     tuning_options: Mapping[str, tuple[int, ...]]
-    ptx: Any
+    assembly: Any
     compiled_kernel: Any
-    compiled_kernel_ptx: Any | None
+    compiled_candidate: Any | None
 
     def init_compiled_kernels(
         self,
         *,
-        ptx: Any,
+        assembly: Any,
         autotune: bool = True,
     ) -> KernelTuningResult | None:
         """Compile kernels and optionally select the fastest verified config.
@@ -46,25 +46,25 @@ class TritonPTXKernel(ABC):
         the caller.
         """
         ensure_triton_allocator()
-        self.ptx = ptx
+        self.assembly = assembly
         has_fixed_tuning_config = False
-        if isinstance(ptx, Mapping):
-            tuning_config = ptx.get("tuning_config")
+        if isinstance(assembly, Mapping):
+            tuning_config = assembly.get("tuning_config")
             if tuning_config is not None:
                 if not isinstance(tuning_config, Mapping):
-                    raise TypeError("PTX tuning_config must be a mapping.")
+                    raise TypeError("Candidate tuning_config must be a mapping.")
                 self._apply_tuning_config(tuning_config)
                 has_fixed_tuning_config = True
         self.compiled_kernel = jit_fixed_parameters(self.kernel)
-        self.compiled_kernel_ptx = None
-        if has_ptx_code(ptx):
-            self.compiled_kernel_ptx = jit_fixed_parameters(
-                self.kernel, ptx=get_ptx_code(ptx)
+        self.compiled_candidate = None
+        if has_assembly_code(assembly):
+            self.compiled_candidate = jit_fixed_parameters(
+                self.kernel, ptx=get_assembly_code(assembly)
             )
         if (
             not autotune
             or has_fixed_tuning_config
-            or has_ptx_code(ptx)
+            or has_assembly_code(assembly)
             or not torch.cuda.is_available()
         ):
             self.best_config = self._current_tuning_config()
@@ -73,12 +73,12 @@ class TritonPTXKernel(ABC):
 
         return self.autotune()
 
-    def set_ptx(self, ptx: Any) -> None:
-        """Replace the injected PTX launcher without retuning Triton."""
-        self.ptx = ptx
-        self.compiled_kernel_ptx = (
-            jit_fixed_parameters(self.kernel, ptx=get_ptx_code(ptx))
-            if has_ptx_code(ptx)
+    def set_assembly(self, assembly: Any) -> None:
+        """Replace the candidate launcher without retuning Triton."""
+        self.assembly = assembly
+        self.compiled_candidate = (
+            jit_fixed_parameters(self.kernel, ptx=get_assembly_code(assembly))
+            if has_assembly_code(assembly)
             else None
         )
 
@@ -206,17 +206,17 @@ class TritonPTXKernel(ABC):
                 if attribute in config:
                     constexpr_values[name] = config[attribute]
 
-    def ptx_launch_kwargs(self, **kwargs) -> dict[str, Any]:
+    def candidate_launch_kwargs(self, **kwargs) -> dict[str, Any]:
         launch_kwargs = dict(kwargs)
-        ptx = getattr(self, "ptx", None)
-        if not isinstance(ptx, dict):
+        assembly = getattr(self, "assembly", None)
+        if not isinstance(assembly, dict):
             launch_kwargs.setdefault("num_warps", self.num_warps)
             return launch_kwargs
         launch_kwargs.update(
             {
-                key: ptx[key]
+                key: assembly[key]
                 for key in ("num_threads_x", "num_threads_y", "num_threads_z")
-                if ptx.get(key) is not None
+                if assembly.get(key) is not None
             }
         )
         thread_dimensions = tuple(
@@ -260,7 +260,7 @@ class TritonPTXKernel(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def forward_triton(self, inputs, ptx: bool = False):
+    def forward_triton(self, inputs, use_candidate: bool = False):
         raise NotImplementedError
 
     @abstractmethod

@@ -10,12 +10,12 @@ class RandomKernel1(TritonPTXKernel):
     tuning_options = {}
     """Mix three integer vectors through a branchy integer expression."""
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.size = 4096
         self.batch_size = 256
         self.block_size = 256
         self.num_warps = 4
-        self.init_compiled_kernels(ptx=ptx, autotune=False)
+        self.init_compiled_kernels(assembly=assembly, autotune=False)
 
     @staticmethod
     def kernel(
@@ -124,12 +124,16 @@ class RandomKernel1(TritonPTXKernel):
             f"- output_ptr: int32 tensor with shape {shape}"
         )
 
-    def forward_triton(self, inputs, ptx: bool = False):
+    def forward_triton(self, inputs, use_candidate: bool = False):
         first, second, third = inputs
         output = torch.empty_like(first)
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs() if ptx else {"num_warps": self.num_warps}
+            self.candidate_launch_kwargs()
+            if use_candidate
+            else {"num_warps": self.num_warps}
         )
         grid = lambda meta: (triton.cdiv(first.numel(), meta["BLOCK_SIZE"]),)
         launched_kernel = launch_kernel[grid](

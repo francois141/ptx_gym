@@ -24,7 +24,7 @@ class SageAttentionICLR2025(TritonPTXKernel):
         "num_stages": (2, 3, 4),
     }
 
-    def __init__(self, *, ptx=None):
+    def __init__(self, *, assembly=None):
         self.batch_size = 16
         self.query_heads = 16
         self.key_value_heads = 2
@@ -35,7 +35,7 @@ class SageAttentionICLR2025(TritonPTXKernel):
         self.block_n = 64
         self.num_warps = 4
         self.num_stages = 3
-        self.init_compiled_kernels(ptx=ptx)
+        self.init_compiled_kernels(assembly=assembly)
 
     @staticmethod
     def kernel(
@@ -200,7 +200,7 @@ class SageAttentionICLR2025(TritonPTXKernel):
             "- query_scale_ptr/key_scale_ptr: float32 scales per Q/K block"
         )
 
-    def forward_triton(self, inputs, ptx=False):
+    def forward_triton(self, inputs, use_candidate=False):
         query, key, value, query_scale, key_scale = inputs
         if (
             query.shape[2] % 32
@@ -217,10 +217,12 @@ class SageAttentionICLR2025(TritonPTXKernel):
         output = torch.empty_like(query, dtype=value.dtype)
         mask = torch.empty(1, device=query.device, dtype=torch.int8)
         lse = torch.empty(1, device=query.device, dtype=torch.float32)
-        launch_kernel = self.compiled_kernel_ptx if ptx else self.compiled_kernel
+        launch_kernel = (
+            self.compiled_candidate if use_candidate else self.compiled_kernel
+        )
         launch_kwargs = (
-            self.ptx_launch_kwargs(num_stages=self.num_stages)
-            if ptx
+            self.candidate_launch_kwargs(num_stages=self.num_stages)
+            if use_candidate
             else {"num_warps": self.num_warps, "num_stages": self.num_stages}
         )
         kernel = launch_kernel[

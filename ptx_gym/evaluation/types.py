@@ -2,18 +2,14 @@ from __future__ import annotations
 
 import json
 import math
-import re
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
+from ptx_gym.evaluation.ptx.validation import validate_thread_dimensions
+
 MAX_THREADS_PER_CTA = 1024
-_THREAD_DIRECTIVE_PATTERN = re.compile(
-    r"^\s*\.(reqntid|maxntid)\s+(\d+)(?:\s*,\s*(\d+))?"
-    r"(?:\s*,\s*(\d+))?\s*$",
-    re.MULTILINE,
-)
 
 
 def is_valid_tuning_config(config: Mapping[object, object]) -> bool:
@@ -60,31 +56,7 @@ class Payload:
                 f"{MAX_THREADS_PER_CTA}."
             )
 
-        directive = _THREAD_DIRECTIVE_PATTERN.search(self.ptx)
-        if directive is None:
-            return
-
-        directive_name, threads_x, threads_y, threads_z = directive.groups()
-        directive_dimensions = (
-            int(threads_x),
-            int(threads_y) if threads_y is not None else 1,
-            int(threads_z) if threads_z is not None else 1,
-        )
-        if directive_name == "reqntid" and thread_dimensions != directive_dimensions:
-            raise ValueError(
-                "Candidate payload launch dimensions "
-                f"{thread_dimensions} do not match PTX .reqntid "
-                f"{directive_dimensions}."
-            )
-        if directive_name == "maxntid" and any(
-            actual > maximum
-            for actual, maximum in zip(thread_dimensions, directive_dimensions)
-        ):
-            raise ValueError(
-                "Candidate payload launch dimensions "
-                f"{thread_dimensions} exceed PTX .maxntid "
-                f"{directive_dimensions}."
-            )
+        validate_thread_dimensions(self.ptx, thread_dimensions)
 
     @classmethod
     def from_input(cls, payload: Payload | dict[str, Any]) -> Payload:

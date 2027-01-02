@@ -11,7 +11,7 @@ from ptx_gym.helpers.triton import get_kernel_shared_memory_bytes
 from ptx_gym.kernels.base import TritonPTXKernel
 
 VOLTA_BIN_ENV_VAR = "VOLTA_BIN"
-VOLTA_DIR = Path(__file__).resolve().parents[2] / "volta"
+VOLTA_DIR = Path(__file__).resolve().parents[3] / "volta"
 DEFAULT_VOLTA_BIN = VOLTA_DIR / "target" / "release" / "volta"
 VOLTA_TIMEOUT_SECONDS = 600
 MAX_REPORTED_OUTPUT_CHARS = 4000
