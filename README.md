@@ -139,7 +139,6 @@ evaluator = TritonPTXCandidateEvaluator(
     resolve_kernel(KERNEL_ID),
     enable_sanitizer=True,    # compute-sanitizer memcheck/racecheck/...
     enable_ncu_report=True,   # Nsight Compute profile for passing candidates
-    enable_volta=False,       # symbolic equivalence proof (see below)
 )
 operator = evaluator.operator
 result = evaluator.evaluate(
@@ -160,11 +159,6 @@ A few rules apply to every candidate:
 - Autotuning picks among configurations that often tie, so a new process may
   choose a different one. Take the kernel data, the reference PTX, and the
   evaluation from the same process.
-
-
-### Formal verification with Volta
-
-Releasing more details about this section soon!
 
 ## Kernel suite
 

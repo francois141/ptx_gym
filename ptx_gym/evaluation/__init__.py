@@ -22,8 +22,6 @@ _EXPORTS = {
     "run_candidate": "ptx_gym.evaluation.run_candidate",
     "evaluate_performance": "ptx_gym.evaluation.performance",
     "run_compilation": "ptx_gym.evaluation.compilation",
-    "verify_ptx_with_volta": "ptx_gym.evaluation.ptx.volta",
-    "volta_binary": "ptx_gym.evaluation.ptx.volta",
 }
 
 __all__ = sorted(_EXPORTS)

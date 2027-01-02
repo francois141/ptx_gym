@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-import subprocess
-
 from ptx_gym.evaluation import compilation
 from ptx_gym.evaluation.amd.sanitizer import compile_and_check_amdgcn
 from ptx_gym.evaluation.base import BaseCandidateEvaluator
 from ptx_gym.evaluation.performance import evaluate_performance
 from ptx_gym.evaluation.ptx.ncu import profile_ptx_with_ncu
 from ptx_gym.evaluation.ptx.sanitizer import compile_and_check_ptx
-from ptx_gym.evaluation.ptx.volta import verify_ptx_with_volta, volta_binary
 from ptx_gym.evaluation.types import EvaluatedCandidate, Payload
 from ptx_gym.evaluation.verification import OutputVerifier
 from ptx_gym.helpers.environment import is_amd_backend
@@ -38,24 +35,16 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
         operator=None,
         enable_ncu_report=True,
         enable_sanitizer=True,
-        enable_volta=False,
     ):
         super().__init__(operator_cls, operator=operator)
         self.amd = is_amd_backend()
         self.enable_ncu_report = enable_ncu_report and not self.amd
         self.enable_sanitizer = enable_sanitizer
-        self.enable_volta = enable_volta
 
         if self.amd:
             self._compile_and_check = compile_and_check_amdgcn
         else:
             self._compile_and_check = compile_and_check_ptx
-
-        if enable_volta:
-            if self.amd:
-                raise ValueError("Volta verifies PTX and is not available on AMD GPUs.")
-            volta_binary()
-            self.operator.volta_arguments()
 
     def evaluate(
         self,
@@ -110,38 +99,8 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                 sanitizer_report=sanitizer_report,
             )
 
-        launch_payload = payload.to_launch_dict()
-        volta_report = {}
-        if self.enable_volta:
-            try:
-                volta_report = verify_ptx_with_volta(self.operator, launch_payload)
-            except (OSError, subprocess.TimeoutExpired) as exc:
-                return EvaluatedCandidate.failed(
-                    kernel_name=self.kernel_name,
-                    git_commit_hash=self.git_commit_hash,
-                    compiles=True,
-                    correct=False,
-                    message=f"Volta verification crashed: {type(exc).__name__}: {exc}",
-                    compile_output=compile_output,
-                    compile_error=compile_error,
-                    sanitizer_report=sanitizer_report,
-                )
-            if not volta_report["equivalent"]:
-                return EvaluatedCandidate.failed(
-                    kernel_name=self.kernel_name,
-                    git_commit_hash=self.git_commit_hash,
-                    compiles=True,
-                    correct=False,
-                    message="Volta verification failed: PTX is not equivalent to "
-                    "the kernel spec",
-                    compile_output=compile_output,
-                    compile_error=compile_error,
-                    sanitizer_report=sanitizer_report,
-                    volta_report=volta_report,
-                )
-
         try:
-            self.operator.set_assembly(launch_payload)
+            self.operator.set_assembly(payload.to_launch_dict())
             operator = self.operator
             tolerance = getattr(operator, "verification_tolerance", 1e-3)
             verifier = OutputVerifier(rtol=tolerance, atol=tolerance)
@@ -158,7 +117,6 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                 compile_output=compile_output,
                 compile_error=compile_error,
                 sanitizer_report=sanitizer_report,
-                volta_report=volta_report,
                 verifier_report={},
             )
 
@@ -172,7 +130,6 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                 compile_output=compile_output,
                 compile_error=compile_error,
                 sanitizer_report=sanitizer_report,
-                volta_report=volta_report,
                 verifier_report=verifier_report,
             )
 
@@ -215,7 +172,6 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                 compile_error=compile_error,
                 ncu_report=ncu_report,
                 sanitizer_report=sanitizer_report,
-                volta_report=volta_report,
                 verifier_report=verifier_report,
             )
 
@@ -230,6 +186,5 @@ class TritonPTXCandidateEvaluator(BaseCandidateEvaluator):
                 compile_error=compile_error,
                 timing_error=str(exc),
                 sanitizer_report=sanitizer_report,
-                volta_report=volta_report,
                 verifier_report=verifier_report,
             )

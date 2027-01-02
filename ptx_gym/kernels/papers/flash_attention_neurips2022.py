@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import ClassVar
 
 import torch
 import triton
 import triton.language as tl
 from ptx_gym.kernels.base import TritonPTXKernel
-
-FLASH_ATTENTION_SPEC_PATH = (
-    Path(__file__).resolve().parents[1] / "specs" / "flash_attention.spec"
-)
 
 
 class FlashAttentionNeurIPS2022Forward(TritonPTXKernel):
@@ -262,51 +257,6 @@ class FlashAttentionNeurIPS2022Forward(TritonPTXKernel):
         return torch.softmax(scores, dim=-1).to(v.dtype) @ v, torch.logsumexp(
             scores, dim=-1
         )
-
-    def volta_arguments(self):
-        heads = self.batch_size * self.num_heads
-        seqlen_q_rounded = (
-            triton.cdiv(self.sequence_length, self.block_m) * self.block_m
-        )
-        elements = heads * self.sequence_length * self.head_dim
-        arrays = (
-            ("q", 2, elements, "in"),
-            ("k", 2, elements, "in"),
-            ("v", 2, elements, "in"),
-            ("bias", 2, 1, "in"),
-            ("o", 2, elements, "out"),
-            ("lse", 4, heads * self.sequence_length, "out"),
-            ("tmp", 4, heads * seqlen_q_rounded, "out"),
-        )
-        return FLASH_ATTENTION_SPEC_PATH, [
-            "-g",
-            f"{triton.cdiv(self.sequence_length, self.block_m)},{heads}",
-            *(
-                argument
-                for index, (name, width, length, kind) in enumerate(arrays, start=1)
-                for argument in (
-                    "--array",
-                    f"{name}:{index * 0x100000000:#x}:{width}:{length}:{kind}",
-                )
-            ),
-            *(
-                argument
-                for name, *_ in arrays
-                for argument in ("--param", f"ptr:{name}")
-            ),
-            "--param",
-            "int:0",
-            "--param",
-            "int:0",
-            "--dim",
-            f"B={self.batch_size}",
-            "--dim",
-            f"H={self.num_heads}",
-            "--dim",
-            f"T={self.sequence_length}",
-            "--dim",
-            f"D={self.head_dim}",
-        ]
 
 
 class FlashAttentionNeurIPS2022Backward(TritonPTXKernel):

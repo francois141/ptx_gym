@@ -1,15 +1,10 @@
-from pathlib import Path
-
 import torch
 import triton.language as tl
 from ptx_gym.kernels.base import TritonPTXKernel
 from ptx_gym.kernels.common.float8 import Float8KernelMixin
 
-SOFTMAX_SPEC_PATH = Path(__file__).resolve().parents[1] / "specs" / "softmax.spec"
-
 
 class SoftmaxFloat16Kernel(TritonPTXKernel):
-    input_element_width = 2
     tuning_options = {
         "num_warps": (4,8, 16),
         "num_stages": (2, 3),
@@ -86,40 +81,8 @@ class SoftmaxFloat16Kernel(TritonPTXKernel):
     def forward_torch(self, x):
         return torch.softmax(x, dim=1)
 
-    def volta_arguments(self):
-        elements = self.batch_size * self.size
-        return SOFTMAX_SPEC_PATH, [
-            "-g",
-            str(self.batch_size),
-            "--array",
-            f"input:0x100000000:{self.input_element_width}:{elements}:in",
-            "--array",
-            f"output:0x200000000:2:{elements}:out",
-            "--param",
-            "ptr:output",
-            "--param",
-            "ptr:input",
-            "--param",
-            f"int:{self.size}",
-            "--param",
-            f"int:{self.size}",
-            "--param",
-            f"int:{self.batch_size}",
-            "--param",
-            f"int:{self.size}",
-            "--param",
-            "int:0",
-            "--param",
-            "int:0",
-            "--dim",
-            f"B={self.batch_size}",
-            "--dim",
-            f"D={self.size}",
-        ]
-
 
 class SoftmaxFloat8Kernel(Float8KernelMixin, SoftmaxFloat16Kernel):
-    input_element_width = 1
     autotune_tolerance = 1e-1
     verification_tolerance = 1e-1
 

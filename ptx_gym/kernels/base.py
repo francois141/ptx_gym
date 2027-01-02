@@ -4,7 +4,6 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import product
-from pathlib import Path
 from typing import Any
 
 import torch
@@ -233,16 +232,6 @@ class TritonPTXKernel(ABC):
         else:
             launch_kwargs.setdefault("num_warps", self.num_warps)
         return launch_kwargs
-
-    def volta_arguments(self) -> tuple[Path, list[str]]:
-        """Return the Volta spec path and ``volta verify`` launch arguments.
-
-        The arguments describe the grid, arrays, parameters, and dimensions;
-        the evaluator supplies the block size and the sample size.
-        """
-        raise NotImplementedError(
-            f"{type(self).__name__} does not support Volta verification."
-        )
 
     @staticmethod
     @abstractmethod

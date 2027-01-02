@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import torch
 import torch.nn.functional as F
 import triton
@@ -9,11 +7,8 @@ import triton.language as tl
 from ptx_gym.kernels.base import TritonPTXKernel
 from ptx_gym.kernels.common.float8 import Float8KernelMixin
 
-CONVOLUTION_2D_SPEC_PATH = Path(__file__).resolve().parents[1] / "specs" / "conv2d.spec"
-
 
 class Convolution2DFloat16Kernel(TritonPTXKernel):
-    input_element_width = 2
     tuning_options = {
         "block_m": (16, 32, 64, 128),
         "block_n": (16, 32, 64, 128),
@@ -179,55 +174,8 @@ class Convolution2DFloat16Kernel(TritonPTXKernel):
         x, weight, _ = inputs
         return F.conv2d(x, weight)
 
-    def volta_arguments(self):
-        input_elements = (
-            self.batch_size * self.input_channels * self.input_height * self.input_width
-        )
-        weight_elements = self.output_channels * self.k_dim
-        output_elements = self.batch_size * self.output_channels * self.output_pixels
-        return CONVOLUTION_2D_SPEC_PATH, [
-            "-g",
-            f"{triton.cdiv(self.batch_size * self.output_pixels, self.block_m)},"
-            f"{triton.cdiv(self.output_channels, self.block_n)}",
-            "--array",
-            f"x_ptr:0x100000000:{self.input_element_width}:{input_elements}:in",
-            "--array",
-            f"weight_ptr:0x200000000:{self.input_element_width}:{weight_elements}:in",
-            "--array",
-            f"output_ptr:0x300000000:2:{output_elements}:out",
-            "--param",
-            "ptr:x_ptr",
-            "--param",
-            "ptr:weight_ptr",
-            "--param",
-            "ptr:output_ptr",
-            "--param",
-            "int:0",
-            "--param",
-            "int:0",
-            "--dim",
-            f"BATCH={self.batch_size}",
-            "--dim",
-            f"CIN={self.input_channels}",
-            "--dim",
-            f"IH={self.input_height}",
-            "--dim",
-            f"IW={self.input_width}",
-            "--dim",
-            f"COUT={self.output_channels}",
-            "--dim",
-            f"OH={self.output_height}",
-            "--dim",
-            f"OW={self.output_width}",
-            "--dim",
-            f"KH={self.kernel_height}",
-            "--dim",
-            f"KW={self.kernel_width}",
-        ]
-
 
 class Convolution2DFloat8Kernel(Float8KernelMixin, Convolution2DFloat16Kernel):
-    input_element_width = 1
     autotune_tolerance = 1e-1
     verification_tolerance = 1e-1
 

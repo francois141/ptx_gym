@@ -166,7 +166,6 @@ class EvaluatedCandidate:
     timing_error: str = field(default="", compare=False)
     ncu_report: dict[str, Any] = field(default_factory=dict, compare=False)
     sanitizer_report: dict[str, object] = field(default_factory=dict, compare=False)
-    volta_report: dict[str, Any] = field(default_factory=dict, compare=False)
     verifier_report: dict[str, Any] = field(default_factory=dict, compare=False)
 
     def __post_init__(self):
@@ -186,7 +185,6 @@ class EvaluatedCandidate:
         timing_error: str = "",
         ncu_report: dict[str, Any] | None = None,
         sanitizer_report: dict[str, object] | None = None,
-        volta_report: dict[str, Any] | None = None,
         verifier_report: dict[str, Any] | None = None,
     ) -> EvaluatedCandidate:
         return cls(
@@ -213,7 +211,6 @@ class EvaluatedCandidate:
             timing_error=timing_error,
             ncu_report=ncu_report or {},
             sanitizer_report=sanitizer_report or {},
-            volta_report=volta_report or {},
             verifier_report=verifier_report or {},
         )
 
@@ -293,7 +290,6 @@ class EvaluatedCandidate:
             # potentially unnecessary waits even when the kernel passes.
             if self.sanitizer_report.get("tool") != "rocjitsu":
                 data.pop("sanitizer_report", None)
-            data.pop("volta_report", None)
             data.pop("verifier_report", None)
 
         ncu_report = data.pop("ncu_report", {})
