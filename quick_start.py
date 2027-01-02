@@ -16,8 +16,7 @@ section("Available kernels")
 kernels = list_kernels()
 print(f"{len(kernels)} kernels: {', '.join(kernels)}")
 
-# Everything a model needs to write PTX for this kernel. The first call
-# autotunes the Triton baseline; later calls reuse the same configuration.
+# The first call tunes the Triton baseline. Later calls reuse its configuration.
 data = get_kernel_data(KERNEL_ID)
 
 section(f"Triton source ({KERNEL_ID})")
@@ -25,23 +24,28 @@ print(data["source"])
 
 section("Compilation contract")
 system = data["system"]
-print(
-    f"target:           {system['target']} (PTX {system['version']}, "
-    f"{system['address_size']}-bit)"
-)
-print(
-    f"num_warps:        {data['num_warps']} ({data['num_warps'] * 32} threads per CTA)"
-)
+
+assembly_name = system["assembly"].upper()
+threads_per_block = data["num_warps"] * system["warp_size"]
+
+if system["backend"] == "hip":
+    version = f"{system['triple']}, code object v{system['version']}"
+else:
+    version = f"PTX {system['version']}"
+
+print(f"target:           {system['target']} ({version}, {system['address_size']}-bit)")
+print(f"num_warps:        {data['num_warps']} ({threads_per_block} threads per block)")
 print(f"constexpr values: {data['constexpr_values']}")
-print("Kernel signature:")
+print(f"{assembly_name} signature:")
+
 for parameter in data["signature"]:
     print(f"  {parameter['argument_type']:<6} {parameter['name']}")
 
-# Submit a candidate. Here it is Triton's own PTX; put your model's PTX here.
+# Replace Triton's assembly with your model's candidate to evaluate it.
 assembly = dump_kernel_assembly(KERNEL_ID)
 result = evaluate_candidate(
     KERNEL_ID,
-    {"assembly": assembly, "num_threads_x": data["num_warps"] * 32},
+    {"assembly": assembly, "num_threads_x": threads_per_block},
 )
 
 section("Evaluation result")

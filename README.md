@@ -3,13 +3,13 @@
 </p>
 
 <p align="center">
-  <strong>An environment for testing whether LLMs can compile Triton kernels (or build compilers that compile kernels) to PTX directly, without the Triton compiler's lowering pipeline.</strong>
+  <strong>An environment for testing whether LLMs can compile Triton kernels directly to PTX on NVIDIA or AMDGCN on AMD.</strong>
 </p>
 
 <p align="center">
   <img alt="Status: research preview" src="https://img.shields.io/badge/status-research%20preview-orange">
-  <img alt="Task: Triton to PTX" src="https://img.shields.io/badge/task-Triton%20%E2%86%92%20PTX-blue">
-  <img alt="Hardware: NVIDIA GPU" src="https://img.shields.io/badge/hardware-NVIDIA%20GPU-76B900">
+  <img alt="Task: Triton to assembly" src="https://img.shields.io/badge/task-Triton%20%E2%86%92%20assembly-blue">
+  <img alt="Hardware: NVIDIA and AMD GPUs" src="https://img.shields.io/badge/hardware-NVIDIA%20%7C%20AMD-76B900">
 </p>
 
 > [!NOTE]
@@ -26,6 +26,9 @@
 
 ## Quickrun
 
+For NVIDIA GPUs, use the commands below. For AMD GPUs, follow the
+[ROCm setup](#amd-gpus).
+
 ```bash
 git clone --recursive https://github.com/francois141/ptx_gym.git
 cd ptx_gym
@@ -38,31 +41,62 @@ MAX_JOBS=64 uv pip install -e . -v     # builds Triton, installs triton + ptx_gy
 export PTX_MEMORY_SANITIZER=$(which compute-sanitizer)
 export NCU_PATH=$(which ncu)
 
-python quick_start.py 
+python quick_start.py
 ```
+
+### AMD GPUs
+
+PTX Gym uses Triton's HIP backend on AMD. The following setup targets an
+Instinct MI350X (`gfx950`) with ROCm 7.2. Run these commands from a fresh
+checkout with an active virtual environment. Install the patched Triton
+from this repository after installing the ROCm build of PyTorch.
+
+```bash
+uv pip install torch --index-url https://download.pytorch.org/whl/rocm7.2
+uv pip uninstall triton-rocm
+uv pip install numpy openai anthropic google-genai omegaconf orjson pytest tqdm
+MAX_JOBS=64 uv pip install --no-deps -e . -v
+```
+
+Install `rj_waitcheck` and `rocjitsu` with the race plugin and GPU profiles.
+PTX Gym looks for both executables on `PATH` and next to the Python interpreter.
+If they are elsewhere, set the paths below before running the example.
+
+```bash
+export RJ_WAITCHECK=/path/to/rj_waitcheck
+export ROCJITSU_RACECHECK=/path/to/rocjitsu
+python quick_start.py
+```
+
+The AMD evaluator assembles the candidate with Triton's LLVM assembler and
+links it into an HSACO with LLD. With sanitizer checks enabled, `rj_waitcheck`
+checks memory waits in the binary. Then `rocjitsu` simulates the kernel to
+check register and LDS races, including simultaneous writes to the same LDS
+location. PTX Gym provides race profile mappings for `gfx942` and `gfx950`.
+
+An incomplete check or a detected hazard stops evaluation before the native
+GPU launch. Inspect `sanitizer_report` for details. The `counter_parity`
+findings are advisory. These checks do not establish general memory safety.
+Set `enable_sanitizer=False` to skip both checks. Nsight Compute runs only on NVIDIA.
 
 ## Overview
 
-A normal Triton compile lowers a kernel step by step: TTIR, then TTGIR, then
-LLVM/NVVM IR, then PTX, with a fixed set of hand-written passes. **AI
-lowering** removes that pipeline. A model writes the PTX for a Triton kernel
-directly, and the kernel keeps the same interface it would have had after a
-normal compile.
+Triton normally lowers a kernel through TTIR, TTGIR and LLVM IR to produce
+target assembly. In PTX Gym, a model can supply its own PTX or AMDGCN module
+at the final assembly stage while keeping Triton's launch interface.
 
-PTX Gym checks whether such PTX is valid and fast. For a given kernel it:
+PTX Gym checks correctness and measures performance in five steps.
 
 1. **Fixes the compilation contract** `(c, I, h)`:
    - `c`: compile-time values (`tl.constexpr` values, shapes, strides),
    - `I`: runtime launch interface (grid, threads per CTA, argument ABI),
-   - `h`: target GPU (for example `sm_89`, `sm_90a`, `sm_100a`).
+   - `h`: target GPU (for example `sm_89`, `sm_90a`, `sm_100a`, `gfx950`).
 
    Each baseline is autotuned on the target GPU first. The best configuration
    found is then used for every comparison.
-2. **Exposes** the Triton source, the constexpr values, and the PTX entry
-   signature Triton would produce. With these, a model can write a drop-in
-   PTX body.
-3. **Accepts** a candidate PTX program plus its CTA dimensions.
-4. **Assembles, sanitizes, tests, benchmarks, and profiles** the candidate.
+2. **Exposes** the Triton source, constexpr values and kernel argument signature.
+3. **Accepts** a candidate assembly module and its thread block dimensions.
+4. **Assembles, sanitizes, tests and benchmarks** the candidate.
    It uses the same Triton launcher, so the grid, the argument passing, and
    the launch path are identical to the Triton reference.
 5. **Returns** a structured, JSON-serializable result. An agent can use this
@@ -73,20 +107,21 @@ and race checks, and gives the same outputs as the Triton reference within
 tolerance on randomized inputs. Its score is `speedup_vs_triton`, the Triton
 p50 latency divided by the candidate's p50 latency.
 
-PTX Gym does not depend on any model. It evaluates PTX and does not care how
-that PTX was produced. Feel free to use the environment in many creative ways!
+PTX Gym accepts assembly from any model or compiler.
 
 ### Environment variables
 
 | Variable | Needed for |
 | --- | --- |
-| `PTX_MEMORY_SANITIZER` | Path to the `compute-sanitizer` executable. Required when the sanitizer is on, which is the default. |
-| `NCU_PATH` | Path to the `ncu` executable. Required when NCU profiling is on, which is the default. |
+| `PTX_MEMORY_SANITIZER` | NVIDIA Compute Sanitizer executable. Required when sanitizer checks are enabled on NVIDIA. |
+| `NCU_PATH` | Nsight Compute executable for profiling on NVIDIA. |
+| `RJ_WAITCHECK` | Optional path to the AMD wait checker. |
+| `ROCJITSU_RACECHECK` | Optional path to the AMD race simulator. |
 
 ## Quick start
 
 The script below walks through the whole workflow: pick a kernel, read what a
-model needs to write PTX for it, submit a candidate, and read the verdict. Run
+model needs to write assembly for it, submit a candidate, and read the verdict. Run
 it after setting the [environment variables](#environment-variables).
 
 ```python
@@ -106,24 +141,23 @@ KERNEL_ID = "ReLUFloat16Kernel"
 # 1. List the kernels. Any of these names can be used as a kernel_id.
 print(list_kernels())
 
-# 2. Get everything a model needs to write PTX for the kernel. The first call
+# 2. Get the compilation contract for the kernel. The first call
 #    autotunes the Triton baseline and caches it for the rest of the process,
 #    so get_kernel_data, dump_kernel_assembly, and evaluate_candidate all agree on
 #    the same launch configuration.
 data = get_kernel_data(KERNEL_ID)
 print(data["source"])            # Triton source of the kernel
-print(data["system"])            # {"target": "sm_..", "version": .., "address_size": 64}
-print(data["num_warps"])         # CTA size is num_warps * 32 threads
+print(data["system"])            # Backend, assembly format, GPU target and warp size
+warp_size = data["system"]["warp_size"]
+threads_per_block = data["num_warps"] * warp_size
 print(data["constexpr_values"])  # constexpr values baked into the kernel
 print(data["signature"])         # [{"name": .., "argument_type": ..}, ...]
 
-# 3. Submit a candidate. Here it is Triton's own PTX, which should pass with a
-#    speedup close to 1.0 (a quick check that the setup works). Put your
-#    model's PTX here instead.
+# 3. Check the setup with Triton's own assembly, then try your model's candidate.
 assembly = dump_kernel_assembly(KERNEL_ID)
 result = evaluate_candidate(
     KERNEL_ID,
-    {"assembly": assembly, "num_threads_x": data["num_warps"] * 32},
+    {"assembly": assembly, "num_threads_x": threads_per_block},
 )
 
 # 4. Read the verdict. The result is a plain JSON dict.
@@ -134,15 +168,15 @@ if result["passed"]:
 
 # 5. Optional: build the evaluator yourself to choose which checks run.
 #    It autotunes its own baseline, whose configuration can differ from the
-#    one above, so take the reference PTX and CTA size from evaluator.operator.
+#    one above, so use the assembly and launch dimensions from evaluator.operator.
 evaluator = TritonPTXCandidateEvaluator(
     resolve_kernel(KERNEL_ID),
-    enable_sanitizer=True,    # compute-sanitizer memcheck/racecheck/...
+    enable_sanitizer=True,    # Compute Sanitizer on NVIDIA, rocjitsu on AMD
     enable_ncu_report=True,   # Nsight Compute profile for passing candidates
 )
 operator = evaluator.operator
 result = evaluator.evaluate(
-    Payload(assembly=dump_operator_ptx(operator), threads_x=operator.num_warps * 32)
+    Payload(assembly=dump_operator_ptx(operator), threads_x=operator.num_warps * warp_size)
 )
 print(result.passed, result.speedup_vs_triton, result.message)
 print(result.to_json())
@@ -150,14 +184,18 @@ print(result.to_json())
 
 A few rules apply to every candidate:
 
-- `ptx` is the full PTX module. Its entry signature must match
-  `data["signature"]`.
+- `assembly` contains the full PTX or AMDGCN module. Its arguments must match
+  `data["signature"]`. On AMD, keep the `.amdhsa_kernel` descriptor and the
+  `.amdgpu_metadata` block. The `.args` list gives the offset and size of each
+  argument in the kernel argument segment.
+- Use `data["system"]["warp_size"]` to convert warps to threads. An NVIDIA
+  warp has 32 threads. A wavefront on `gfx950` has 64.
 - `threads_x`, `threads_y`, and `threads_z` set the CTA dimensions, at most
   1024 threads in total. If the PTX declares `.reqntid` or `.maxntid`, these
   values must agree with it. In dicts, `num_threads_x`, `num_threads_y`, and
   `num_threads_z` are accepted as aliases.
 - Autotuning picks among configurations that often tie, so a new process may
-  choose a different one. Take the kernel data, the reference PTX, and the
+  choose a different one. Take the kernel data, the reference assembly, and the
   evaluation from the same process.
 
 ## Kernel suite
