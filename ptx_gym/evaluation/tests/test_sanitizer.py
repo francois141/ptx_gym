@@ -9,10 +9,10 @@ import pytest
 from ptx_gym.evaluation.ptx.sanitizer import (
     _add_ptx_line_information,
     _reported_ptx_locations,
-    _run_request,
     _run_sanitizer_tool,
     _sanitizer_input_kwargs,
 )
+from ptx_gym.evaluation.sanitizer_runner import _run_request
 
 
 def test_add_ptx_line_information_preserves_original_line_numbers() -> None:
