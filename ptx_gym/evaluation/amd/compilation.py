@@ -42,7 +42,7 @@ def compile_amdgcn(payload: Payload, *, hsaco_path=None) -> CompilationResult:
     with tempfile.TemporaryDirectory(prefix="triton-amdgcn-") as temp_dir:
         temp_path = Path(temp_dir)
         assembly_path = temp_path / "kernel.amdgcn"
-        assembly_path.write_text(payload.ptx, encoding="utf-8")
+        assembly_path.write_text(payload.assembly, encoding="utf-8")
 
         if hsaco_path is None:
             hsaco_path = temp_path / "kernel.hsaco"

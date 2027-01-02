@@ -692,10 +692,10 @@ def profile_ptx_with_ncu(
     profile_path = request_dir / "profile.ncu-rep"
     source_path = request_dir / "candidate.ptx"
     try:
-        source_path.write_text(payload.ptx, encoding="utf-8")
+        source_path.write_text(payload.assembly, encoding="utf-8")
         profiled_payload = replace(
             payload,
-            ptx=_annotate_ptx_lines(payload.ptx, source_path),
+            assembly=_annotate_ptx_lines(payload.assembly, source_path),
         )
         request_path.write_bytes(
             orjson.dumps(

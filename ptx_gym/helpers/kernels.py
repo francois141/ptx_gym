@@ -21,7 +21,12 @@ ASSEMBLY_LAUNCH_KEYS: frozenset[str] = frozenset(
 def get_assembly_code(assembly: object) -> object | None:
     """Return the assembly source from a launch payload or raw assembly."""
     if isinstance(assembly, dict):
-        return assembly.get("ptx")
+        return (
+            assembly.get("assembly")
+            or assembly.get("ptx")
+            or assembly.get("amdgcn")
+            or assembly.get("asm")
+        )
     return assembly
 
 

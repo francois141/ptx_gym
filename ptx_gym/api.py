@@ -109,7 +109,7 @@ def evaluate_candidate(kernel_id: str, payload: dict[str, Any]) -> dict[str, Any
     """Compile, verify, and benchmark a candidate; return a serializable result.
 
     ``payload`` is a launch mapping such as
-    ``{"ptx": ..., "num_threads_x": ..., ...}``. The returned dict mirrors
+    ``{"assembly": ..., "num_threads_x": ..., ...}``. The returned dict mirrors
     ``EvaluatedCandidate.to_dict`` and includes the computed ``passed`` flag.
     """
     result = _evaluator_for(kernel_id).evaluate(Payload.from_input(payload))

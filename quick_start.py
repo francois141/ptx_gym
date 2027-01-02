@@ -38,10 +38,10 @@ for parameter in data["signature"]:
     print(f"  {parameter['argument_type']:<6} {parameter['name']}")
 
 # Submit a candidate. Here it is Triton's own PTX; put your model's PTX here.
-candidate_ptx = dump_kernel_assembly(KERNEL_ID)
+assembly = dump_kernel_assembly(KERNEL_ID)
 result = evaluate_candidate(
     KERNEL_ID,
-    {"ptx": candidate_ptx, "num_threads_x": data["num_warps"] * 32},
+    {"assembly": assembly, "num_threads_x": data["num_warps"] * 32},
 )
 
 section("Evaluation result")

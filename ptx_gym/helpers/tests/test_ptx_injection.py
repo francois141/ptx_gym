@@ -38,6 +38,6 @@ def test_extracted_ptx_can_be_injected_and_matches_triton_output(
 
     # The grid must use the tile sizes that were compiled into the extracted PTX.
     candidate = kernel_cls(
-        assembly={"ptx": assembly, "tuning_config": kernel.best_config}
+        assembly={"assembly": assembly, "tuning_config": kernel.best_config}
     )
     assert verifier.verify(candidate)
