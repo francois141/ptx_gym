@@ -68,16 +68,14 @@ export ROCJITSU_RACECHECK=/path/to/rocjitsu
 python quick_start.py
 ```
 
-The AMD evaluator assembles the candidate with Triton's LLVM assembler and
-links it into an HSACO with LLD. With sanitizer checks enabled, `rj_waitcheck`
-checks memory waits in the binary. Then `rocjitsu` simulates the kernel to
-check register and LDS races, including simultaneous writes to the same LDS
-location. PTX Gym provides race profile mappings for `gfx942` and `gfx950`.
+On AMD, `rj_waitcheck` checks memory waits and `rocjitsu` detects register and
+LDS races on `gfx942` and `gfx950`. Hazards or incomplete checks block launch.
+In `sanitizer_report`, `counter_parity` findings are advisory. Passing doesn't
+guarantee memory safety. Set `enable_sanitizer=False` to skip both checks.
 
-An incomplete check or a detected hazard stops evaluation before the native
-GPU launch. Inspect `sanitizer_report` for details. The `counter_parity`
-findings are advisory. These checks do not establish general memory safety.
-Set `enable_sanitizer=False` to skip both checks. Nsight Compute runs only on NVIDIA.
+After benchmarking, PTX Gym returns a `profiler_report` from rocprofv3 on AMD
+or Nsight Compute on NVIDIA. Profiler errors leave benchmark results intact.
+Set `enable_profiling=False` to skip profiling.
 
 ## Overview
 
@@ -115,6 +113,7 @@ PTX Gym accepts assembly from any model or compiler.
 | --- | --- |
 | `PTX_MEMORY_SANITIZER` | NVIDIA Compute Sanitizer executable. Required when sanitizer checks are enabled on NVIDIA. |
 | `NCU_PATH` | Nsight Compute executable for profiling on NVIDIA. |
+| `ROCPROFV3_PATH` | Optional path to AMD's `rocprofv3` executable. Defaults to `rocprofv3` on `PATH`. |
 | `RJ_WAITCHECK` | Optional path to the AMD wait checker. |
 | `ROCJITSU_RACECHECK` | Optional path to the AMD race simulator. |
 
@@ -172,7 +171,7 @@ if result["passed"]:
 evaluator = TritonPTXCandidateEvaluator(
     resolve_kernel(KERNEL_ID),
     enable_sanitizer=True,    # Compute Sanitizer on NVIDIA, rocjitsu on AMD
-    enable_ncu_report=True,   # Nsight Compute profile for passing candidates
+    enable_profiling=True,   # Nsight Compute on NVIDIA, rocprofv3 on AMD
 )
 operator = evaluator.operator
 result = evaluator.evaluate(

@@ -14,7 +14,8 @@ import orjson
 
 from ptx_gym.evaluation.ptx.compilation import compile_ptx
 from ptx_gym.evaluation.sanitizer_runner import MAX_REPORTED_ERRORS
-from ptx_gym.evaluation.types import Payload, is_valid_tuning_config
+from ptx_gym.evaluation.types import Payload
+from ptx_gym.helpers.kernels import is_valid_tuning_config
 
 SingleSanitizerTool = Literal["memcheck", "racecheck", "synccheck", "initcheck"]
 SanitizerTool = Literal["all", "memcheck", "racecheck", "synccheck", "initcheck"]

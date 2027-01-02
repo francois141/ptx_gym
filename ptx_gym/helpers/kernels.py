@@ -3,7 +3,7 @@ from __future__ import annotations
 import ast
 import inspect
 import textwrap
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import cast
 
@@ -16,6 +16,15 @@ ASSEMBLY_LAUNCH_KEYS: frozenset[str] = frozenset(
         "num_threads_z",
     }
 )
+
+
+def is_valid_tuning_config(config: Mapping[object, object]) -> bool:
+    """Return whether a tuning config contains supported scalar values."""
+    return all(
+        isinstance(name, str)
+        and (isinstance(value, bool) or (isinstance(value, int) and value > 0))
+        for name, value in config.items()
+    )
 
 
 def get_assembly_code(assembly: object) -> object | None:
