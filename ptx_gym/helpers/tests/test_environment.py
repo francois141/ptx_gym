@@ -71,7 +71,7 @@ def test_compile_ptx(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     monkeypatch.setattr(ptx_compilation.subprocess, "run", fake_run)
 
-    payload = Payload(ptx=".version 8.0\n", threads_x=128)
+    payload = Payload(assembly=".version 8.0\n", threads_x=128)
     result = compilation.compile(payload, AssemblyType.PTX)
 
     assert result.compiles is True

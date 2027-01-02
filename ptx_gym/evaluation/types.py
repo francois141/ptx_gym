@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any, cast
 
 from ptx_gym.evaluation.ptx.validation import validate_thread_dimensions
+from ptx_gym.helpers.environment import is_amd_backend
+from ptx_gym.helpers.kernels import get_assembly_code
 
 MAX_THREADS_PER_CTA = 1024
 
@@ -23,16 +25,16 @@ def is_valid_tuning_config(config: Mapping[object, object]) -> bool:
 
 @dataclass(frozen=True)
 class Payload:
-    """Compiled PTX payload and launch dimensions."""
+    """Candidate assembly and launch dimensions."""
 
-    ptx: str
+    assembly: str
     threads_x: int
     threads_y: int | None = None
     threads_z: int | None = None
 
     def __post_init__(self) -> None:
-        if not self.ptx.strip():
-            raise ValueError('Candidate payload is missing non-empty "ptx" code.')
+        if not isinstance(self.assembly, str) or not self.assembly.strip():
+            raise ValueError("Candidate assembly must be a non-empty string.")
 
         for name in ("threads_x", "threads_y", "threads_z"):
             value = getattr(self, name)
@@ -52,21 +54,22 @@ class Payload:
         if thread_count > MAX_THREADS_PER_CTA:
             raise ValueError(
                 "Candidate payload launches "
-                f"{thread_count} threads per CTA; CUDA permits at most "
+                f"{thread_count} threads per CTA; "
+                f"{'HIP' if is_amd_backend() else 'CUDA'} permits at most "
                 f"{MAX_THREADS_PER_CTA}."
             )
 
-        validate_thread_dimensions(self.ptx, thread_dimensions)
+        validate_thread_dimensions(self.assembly, thread_dimensions)
 
     @classmethod
     def from_input(cls, payload: Payload | dict[str, Any]) -> Payload:
         if isinstance(payload, cls):
             return payload
         if not isinstance(payload, dict):
-            raise ValueError("Candidate payload must be a dictionary.")
+            raise TypeError("Candidate payload must be a dictionary.")
 
         return cls(
-            ptx=payload.get("ptx", ""),
+            assembly=cast(str, get_assembly_code(payload)),
             threads_x=cast(
                 int,
                 payload.get("threads_x", payload.get("num_threads_x")),
@@ -78,7 +81,7 @@ class Payload:
     def to_launch_dict(self) -> dict[str, Any]:
         """Return the payload in evaluator launch configuration format."""
         payload: dict[str, Any] = {
-            "ptx": self.ptx,
+            "assembly": self.assembly,
             "num_threads_x": self.threads_x,
         }
         if self.threads_y is not None:

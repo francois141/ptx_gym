@@ -59,7 +59,7 @@ def verify_ptx_with_volta(
     )
     with tempfile.TemporaryDirectory(prefix="volta_") as directory:
         ptx_path = Path(directory) / "candidate.ptx"
-        ptx_path.write_text(launch_payload["ptx"], encoding="utf-8")
+        ptx_path.write_text(launch_payload["assembly"], encoding="utf-8")
         completed = subprocess.run(
             [
                 str(volta_binary()),

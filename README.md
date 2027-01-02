@@ -120,10 +120,10 @@ print(data["signature"])         # [{"name": .., "argument_type": ..}, ...]
 # 3. Submit a candidate. Here it is Triton's own PTX, which should pass with a
 #    speedup close to 1.0 (a quick check that the setup works). Put your
 #    model's PTX here instead.
-candidate_ptx = dump_kernel_assembly(KERNEL_ID)
+assembly = dump_kernel_assembly(KERNEL_ID)
 result = evaluate_candidate(
     KERNEL_ID,
-    {"ptx": candidate_ptx, "num_threads_x": data["num_warps"] * 32},
+    {"assembly": assembly, "num_threads_x": data["num_warps"] * 32},
 )
 
 # 4. Read the verdict. The result is a plain JSON dict.
@@ -143,7 +143,7 @@ evaluator = TritonPTXCandidateEvaluator(
 )
 operator = evaluator.operator
 result = evaluator.evaluate(
-    Payload(ptx=dump_operator_ptx(operator), threads_x=operator.num_warps * 32)
+    Payload(assembly=dump_operator_ptx(operator), threads_x=operator.num_warps * 32)
 )
 print(result.passed, result.speedup_vs_triton, result.message)
 print(result.to_json())

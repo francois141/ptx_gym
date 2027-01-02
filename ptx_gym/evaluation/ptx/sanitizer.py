@@ -245,7 +245,7 @@ def diagnose_ptx(
             "tuning_config must map parameter names to booleans or positive integers."
         )
 
-    normalized_candidate = Payload.from_input(candidate).to_launch_dict()
+    payload = Payload.from_input(candidate)
     sanitizer_path = os.environ.get(SANITIZER_ENV_VAR)
     if not sanitizer_path:
         return {
@@ -262,8 +262,8 @@ def diagnose_ptx(
         "kernel_name": kernel_name,
         "candidate": {
             **({"tuning_config": dict(tuning_config)} if tuning_config else {}),
-            **normalized_candidate,
-            "ptx": _add_ptx_line_information(cast(str, normalized_candidate["ptx"])),
+            **payload.to_launch_dict(),
+            "assembly": _add_ptx_line_information(payload.assembly),
         },
         "input_kwargs": [{}],
     }
@@ -286,7 +286,7 @@ def diagnose_ptx(
                     tool,
                     request_path,
                     timeout_seconds,
-                    cast(str, normalized_candidate["ptx"]),
+                    payload.assembly,
                 )
                 if report["clean"] is not True:
                     return {**report, "input_kwargs": input_kwargs}

@@ -14,7 +14,6 @@ def compile_ptx(payload: Payload) -> CompilationResult:
     if not isinstance(payload, Payload):
         raise TypeError("payload must be a Payload instance.")
 
-    ptx = payload.ptx
     _, target, _ = get_ptx_system_config()
     ptxas_path = get_ptxas_path(target)
     flags = [f"-arch={target}", "-v", "--warning-as-error", "-o"]
@@ -41,7 +40,7 @@ def compile_ptx(payload: Payload) -> CompilationResult:
         temp_path = Path(temp_dir)
         ptx_path = temp_path / "kernel.ptx"
         cubin_path = temp_path / "kernel.cubin"
-        ptx_path.write_text(ptx, encoding="utf-8")
+        ptx_path.write_text(payload.assembly, encoding="utf-8")
 
         command = [
             str(ptxas_path),
