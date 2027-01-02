@@ -3,6 +3,7 @@
 from importlib import import_module
 
 _EXPORTS = {
+    "AssemblyType": "ptx_gym.evaluation.compilation",
     "BaseCandidateEvaluator": "ptx_gym.evaluation.base",
     "BaseVerifier": "ptx_gym.evaluation.base",
     "CompilationResult": "ptx_gym.evaluation.compilation",
@@ -13,6 +14,8 @@ _EXPORTS = {
     "Timing": "ptx_gym.evaluation.types",
     "TritonPTXCandidateEvaluator": "ptx_gym.evaluation.evaluate",
     "benchmark_operator": "ptx_gym.evaluation.evaluate",
+    "compile": "ptx_gym.evaluation.compilation",
+    "compile_amdgcn": "ptx_gym.evaluation.compilation",
     "compile_ptx": "ptx_gym.evaluation.compilation",
     "diagnose_ptx": "ptx_gym.evaluation.sanitizer",
     "profile_ptx_with_ncu": "ptx_gym.evaluation.ncu",

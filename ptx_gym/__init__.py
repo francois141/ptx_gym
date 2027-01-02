@@ -7,6 +7,7 @@ os.environ.setdefault("TRITON_BACKENDS_IN_TREE", "1")
 
 _EXPORTS = {
     "AMDGCNSignatureParameter": "ptx_gym.helpers.amdgcn",
+    "AssemblyType": "ptx_gym.evaluation.compilation",
     "CompilationResult": "ptx_gym.evaluation.compilation",
     "EvaluatedCandidate": "ptx_gym.evaluation.types",
     "KernelTuningResult": "ptx_gym.kernels.base",
@@ -19,6 +20,8 @@ _EXPORTS = {
     "available_kernels": "ptx_gym.kernels",
     "benchmark_operator": "ptx_gym.evaluation.evaluate",
     "clear_triton_cache": "ptx_gym.helpers.triton",
+    "compile": "ptx_gym.evaluation.compilation",
+    "compile_amdgcn": "ptx_gym.evaluation.compilation",
     "compile_ptx": "ptx_gym.evaluation.compilation",
     "dump_kernel_assembly": "ptx_gym.api",
     "evaluate_candidate": "ptx_gym.api",
